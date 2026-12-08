@@ -352,7 +352,7 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
 .pause-btns{display:grid; gap:8px}
 .pause-btns .row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
 
-/* study deck */.studybtn{margin-top:0; position:relative; display:none!important}
+/* study deck */.studybtn{margin-top:0; position:relative; display:inline-flex!important; align-items:center; justify-content:center; gap:8px}
 .focuspill{display:inline-block; margin-bottom:5px; padding:3px 7px; border-radius:5px;
   font:800 7.5px/1 var(--mono); letter-spacing:.14em; color:#8fe9fb;
   background:rgba(9,26,44,.86); border:1px solid rgba(34,211,238,.34); white-space:nowrap}
@@ -433,11 +433,16 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
   .cardstage{gap:6px}
   /* on a phone the card grows with its content instead of reserving 38vh */
   .studywrap .flipcard{min-height:0!important; height:auto!important}
-  .flipfront,.flipback{position:relative!important; padding:12px 13px; justify-content:flex-start}
-  .flipface{position:relative!important; height:auto}
-  .flipback{transform:none!important; display:none}
-  .flipcard.flipped .flipfront{display:none}
-  .flipcard.flipped .flipback{display:flex}
+  .flipcard .flipface{position:relative!important; height:auto}
+  .flipcard .flipfront,.flipcard .flipback{position:relative!important; padding:12px 13px; justify-content:flex-start}
+  /* Only one face on screen at a time. On phones the faces are stacked in
+     normal flow (position:relative), so the base `.flipface{display:flex}`
+     rule would otherwise render the answer under the question. Question on
+     top by default; flipping swaps which face is displayed. */
+  .flipcard .flipface{display:none!important; transform:none!important}
+  .flipcard .flipfront{display:flex!important}
+  .flipcard.flipped .flipfront{display:none!important}
+  .flipcard.flipped .flipback{display:flex!important}
   .ftext{font-size:clamp(15px,4.4vw,19px); flex:0 0 auto; padding:2px 0}
   .fhint{display:none}
   .grades{grid-template-columns:repeat(4,1fr); gap:5px; margin-top:2px}
