@@ -1,0 +1,40 @@
+{
+  "id": "/?source=pwa",
+  "name": "Packet Runner — CPE 411 / CPE 408 Review Arcade",
+  "short_name": "Packet Runner",
+  "description": "An endless neon runner plus a 200-card study deck that reviews Web Engineering and HTTP/forms concepts from the CPE 411 and CPE 408 handouts. Works fully offline.",
+  "start_url": "./index.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#05070f",
+  "theme_color": "#05070f",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["education", "games"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-192-maskable.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Study Deck",
+      "short_name": "Study",
+      "description": "Flip through the 200 flash cards",
+      "url": "./index.html?screen=study",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Quick run (mixed)",
+      "short_name": "Play",
+      "description": "Start a mixed review run",
+      "url": "./index.html?screen=play",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

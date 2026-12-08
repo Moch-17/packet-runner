@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#05070f" />
+<meta name="description" content="Packet Runner — an endless neon runner that reviews CPE 411 Web Engineering and CPE 408 HTTP/forms concepts from the Unit 1–2 handouts." />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Packet Runner" />
+<meta property="og:title" content="Packet Runner — CPE 411 / CPE 408 Review Arcade" />
+<meta property="og:description" content="Sprint the request pipeline, dodge the errors, steer into the correct answer gate. 90 review items from the Unit 1–2 handouts." />
+<meta property="og:type" content="website" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+<link rel="mask-icon" href="icons/icon-192-maskable.png" color="#22d3ee" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23070d1d'/%3E%3Cpath d='M16 5l6 7v9l-6 6-6-6v-9z' fill='%2322d3ee'/%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%23fff'/%3E%3C/svg%3E" />
+<title>PACKET RUNNER — CPE 411 / CPE 408 Review Arcade</title>
+<style>
+/* ============================================================
+   PACKET RUNNER — visual system
+   ============================================================ */
+:root{
+  --bg:#05070f; --bg2:#070d1d;
+  --ink:#e8f2ff; --muted:#8ea3c9; --dim:#5b6d90;
+  --cyan:#22d3ee; --violet:#a78bfa; --lime:#a3e635;
+  --amber:#fbbf24; --pink:#fb7185; --red:#f43f5e;
+  --panel:linear-gradient(180deg, rgba(17,27,52,.94), rgba(7,12,26,.96));
+  --line:rgba(120,190,255,.16);
+  --mono:ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sans:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+html{background:var(--bg)}
+body{
+  margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans);
+  overflow:hidden; overscroll-behavior:none;
+  -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none;
+  touch-action:none; user-select:none; -webkit-user-select:none;
+}
+#app{position:fixed; inset:0; height:100dvh; width:100vw; overflow:hidden; isolation:isolate}
+canvas#game{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none}
+
+/* ambient overlays ------------------------------------------------ */
+.vignette{position:absolute; inset:0; pointer-events:none; z-index:4;
+  background:radial-gradient(120% 90% at 50% 42%, transparent 42%, rgba(2,4,10,.42) 78%, rgba(2,4,10,.82) 100%)}
+.scanlines{position:absolute; inset:0; pointer-events:none; z-index:5; opacity:.32; mix-blend-mode:overlay;
+  background:repeating-linear-gradient(180deg, rgba(255,255,255,.045) 0 1px, transparent 1px 3px)}
+.flashlayer{position:absolute; inset:0; pointer-events:none; z-index:6; opacity:0; background:#fff}
+.flashlayer.hit{background:var(--red)}
+.hidden{display:none !important}
+
+/* ============================================================
+   HUD
+   ============================================================ */
+#hud{position:absolute; z-index:10; top:0; left:0; right:0;
+  padding:max(10px, env(safe-area-inset-top)) clamp(10px,3vw,22px) 0;
+  display:flex; align-items:flex-start; justify-content:space-between; gap:10px; pointer-events:none}
+.hud-left,.hud-right{display:flex; align-items:center; gap:8px; pointer-events:auto}
+.hud-mid{display:flex; flex-direction:column; align-items:center; line-height:1; pointer-events:none; margin-top:2px}
+.score-label{font:600 9px/1 var(--mono); letter-spacing:.28em; color:var(--dim); margin-bottom:5px}
+.score{font:800 clamp(26px,6.4vw,40px)/1 var(--sans); letter-spacing:.02em;
+  text-shadow:0 0 18px rgba(34,211,238,.55), 0 0 42px rgba(34,211,238,.25);
+  font-variant-numeric:tabular-nums; transition:transform .12s ease}
+.score.pop{transform:scale(1.14)}
+#hud.hud-min .hud-mid{opacity:0; transform:translateY(-8px); pointer-events:none}
+.hud-mid{transition:opacity .18s ease, transform .18s ease}
+.mult{font:700 10px/1 var(--mono); letter-spacing:.12em; margin-top:5px; color:var(--cyan);
+  border:1px solid rgba(34,211,238,.35); background:rgba(34,211,238,.08);
+  padding:3px 7px; border-radius:999px; transition:color .2s, border-color .2s, background .2s}
+.mult.hot{color:#05070f; background:var(--lime); border-color:var(--lime); box-shadow:0 0 18px rgba(163,230,53,.55)}
+.stamwrap{display:flex; flex-direction:column; gap:6px; padding-top:2px}
+.stamhead{display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+  font:800 8.5px/1 var(--mono); letter-spacing:.22em; color:var(--dim)}
+.stamhead b{color:var(--cyan); font:800 11px/1 var(--mono); letter-spacing:.05em}
+.stambar{position:relative; height:13px; width:132px; border-radius:7px; overflow:hidden;
+  background:rgba(10,20,40,.85); border:1px solid rgba(34,211,238,.32);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.6); transition:width .25s ease}
+.stambar i{position:absolute; inset:0; transform-origin:left center; border-radius:6px;
+  background:linear-gradient(90deg,#22d3ee,#67e8f9,#a3e635);
+  box-shadow:0 0 14px rgba(34,211,238,.6); transition:transform .22s ease, background .3s}
+.stambar .batteries{position:absolute; inset:0; display:flex; justify-content:space-evenly; align-items:center; pointer-events:none}
+.stambar .batteries span{width:22px; height:3px; border-radius:2px; background:rgba(5,10,20,.55); opacity:.6}
+.stambar .batteries span.on{background:rgba(255,255,255,.85); opacity:.9}
+.stambar.low i{background:linear-gradient(90deg,#f43f5e,#fb7185,#fbbf24); box-shadow:0 0 16px rgba(244,63,94,.7); animation:stampulse .8s ease-in-out infinite}
+.stambar.low .stamhead b{color:var(--pink)}
+@keyframes stampulse{0%,100%{opacity:1}50%{opacity:.55}}
+.musicchip{position:relative}
+.musicchip i{position:absolute; right:4px; top:4px; width:5px; height:5px; border-radius:50%; background:var(--lime); box-shadow:0 0 8px rgba(163,230,53,.9); animation:musicpulse 1.6s ease-in-out infinite}
+.exitbtn:hover{border-color:rgba(34,211,238,.6); background:rgba(20,50,60,.85)}
+.speedpill{font:700 10px/1 var(--mono); color:var(--muted); letter-spacing:.08em;
+  border:1px solid var(--line); background:rgba(10,18,36,.72); border-radius:8px; padding:6px 8px; min-width:52px; text-align:center}
+.speedpill b{color:var(--ink); font-weight:800}
+.iconbtn{pointer-events:auto; width:36px; height:36px; display:grid; place-items:center; cursor:pointer;
+  border-radius:10px; border:1px solid var(--line); background:rgba(10,18,36,.72); color:var(--ink);
+  transition:transform .12s, border-color .2s, background .2s; padding:0}
+.iconbtn:hover{border-color:rgba(34,211,238,.55); background:rgba(20,40,70,.8)}
+.iconbtn:active{transform:scale(.92)}
+.iconbtn svg{width:16px; height:16px; display:block}
+
+/* ============================================================
+   QUESTION CARD + ANSWER DECK
+   ============================================================ */
+#qcard{position:absolute; z-index:10; left:50%; transform:translateX(-50%) translateY(-8px);
+  top:calc(max(10px, env(safe-area-inset-top)) + 64px);
+  width:min(880px, calc(100vw - 20px)); padding:15px 19px 16px;
+  background:linear-gradient(180deg, rgba(12,22,44,.94), rgba(6,11,24,.93));
+  border:1px solid var(--line); border-left:3px solid var(--cyan); border-radius:12px;
+  box-shadow:0 18px 50px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
+  opacity:0; pointer-events:none; transition:opacity .18s ease, transform .18s ease}
+#qcard.on{opacity:1; transform:translateX(-50%) translateY(0)}
+.qmeta{display:flex; align-items:center; gap:8px; margin-bottom:9px; font:700 11px/1 var(--mono); letter-spacing:.14em; color:var(--dim)}
+.qmeta .qunit{color:var(--cyan)}
+.qmeta .qtype{border:1px solid rgba(142,163,201,.32); border-radius:999px; padding:3px 8px; color:var(--muted)}
+.qtext{font:800 clamp(17px,3.9vw,23px)/1.32 var(--sans); color:#ffffff; letter-spacing:.002em; text-wrap:balance}
+.qbar{height:4px; border-radius:2px; background:rgba(255,255,255,.1); margin-top:13px; overflow:hidden}
+.qconfirm{display:none; align-items:center; gap:8px; margin-top:8px;
+  font:800 8.5px/1 var(--mono); letter-spacing:.18em; color:var(--dim)}
+.qconfirm.on{display:flex}
+.qconfirm > i{height:4px; max-width:120px; flex:1; border-radius:2px; background:linear-gradient(90deg,var(--lime),var(--cyan));
+  transform-origin:left center; transform:scaleX(0); transition:transform .08s linear}
+.qconfirm span{white-space:nowrap}
+.qconfirm.hot span{color:var(--lime)}
+.qbar i{display:block; height:100%; width:100%; border-radius:2px;
+  background:linear-gradient(90deg,var(--cyan),var(--violet)); transform-origin:left center}
+
+#deck{position:absolute; z-index:11; left:50%; transform:translateX(-50%);
+  bottom:max(14px, env(safe-area-inset-bottom));
+  width:min(880px, calc(100vw - 16px));
+  display:grid; gap:10px; opacity:0; pointer-events:none; transition:opacity .16s ease}
+#deck.on{opacity:1; pointer-events:auto}
+#deck.n2{grid-template-columns:1fr 1fr}
+#deck.n3{grid-template-columns:1fr 1fr 1fr}
+.opt{position:relative; display:flex; align-items:center; gap:13px; text-align:left; cursor:pointer;
+  padding:16px 18px; min-height:76px; border-radius:16px; color:#fff;
+  border:1.5px solid rgba(120,190,255,.42); background:linear-gradient(180deg, rgba(25,42,76,.985), rgba(11,20,40,.99));
+  box-shadow:0 14px 38px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.09);
+  transition:transform .1s, border-color .15s, background .15s, box-shadow .2s; font-family:var(--sans)}
+.opt:hover{border-color:rgba(34,211,238,.85); background:linear-gradient(180deg, rgba(32,54,92,.99), rgba(13,24,46,.99))}
+.opt:active{transform:scale(.98)}
+.okey{flex:none; width:38px; height:38px; border-radius:11px; display:grid; place-items:center; position:relative;
+  font:900 19px/1 var(--mono); color:#03131c; background:linear-gradient(135deg,#a5f3fc,var(--cyan));
+  box-shadow:0 0 20px rgba(34,211,238,.55), inset 0 1px 0 rgba(255,255,255,.7)}
+.okey i{position:absolute; right:-6px; bottom:-7px; font:800 8px/1 var(--mono); font-style:normal;
+  color:#9fb4d8; background:#0a1529; border:1px solid rgba(120,190,255,.3); border-radius:5px; padding:2px 4px; letter-spacing:.06em}
+.otext{font:700 clamp(14px,3.1vw,17px)/1.34 var(--sans); color:#ffffff; letter-spacing:0; flex:1; text-wrap:pretty}
+.opt.sel{border-color:var(--cyan); background:linear-gradient(180deg, rgba(30,64,100,.95), rgba(10,22,42,.96));
+  box-shadow:0 0 0 1px rgba(34,211,238,.5), 0 0 26px rgba(34,211,238,.22); transform:translateY(-2px)}
+.opt.sel .okey{box-shadow:0 0 20px rgba(34,211,238,.9)}
+.opt.good{border-color:var(--lime); background:linear-gradient(180deg, rgba(56,88,24,.98), rgba(16,30,12,.99));
+  box-shadow:0 0 0 2px rgba(163,230,53,.65), 0 0 34px rgba(163,230,53,.3)}
+.opt.good .okey{background:linear-gradient(135deg,#d9f99d,var(--lime)); box-shadow:0 0 22px rgba(163,230,53,.9)}
+.opt.bad{border-color:var(--red); background:linear-gradient(180deg, rgba(84,22,36,.98), rgba(30,9,16,.99));
+  box-shadow:0 0 0 2px rgba(244,63,94,.6), 0 0 34px rgba(244,63,94,.26); animation:badshake .32s ease}
+.opt.bad .okey{background:linear-gradient(135deg,#fda4af,var(--red)); box-shadow:0 0 22px rgba(244,63,94,.9)}
+.opt.dim{opacity:.5}
+@keyframes badshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}55%{transform:translateX(4px)}80%{transform:translateX(-2px)}}
+
+/* toast */
+#toast{position:absolute; z-index:12; left:50%; transform:translateX(-50%) translateY(-6px);
+  top:calc(max(10px, env(safe-area-inset-top)) + 104px);
+  width:min(880px, calc(100vw - 24px)); padding:12px 16px; border-radius:13px;
+  background:rgba(6,13,28,.94); border:1px solid rgba(120,190,255,.22);
+  box-shadow:0 14px 40px rgba(0,0,0,.5); opacity:0; pointer-events:none;
+  transition:opacity .2s, transform .2s; font:500 13.5px/1.45 var(--sans); color:#dce9fb}
+#toast.on{opacity:1; transform:translateX(-50%) translateY(0)}
+#toast b{display:block; font:800 10.5px/1 var(--mono); letter-spacing:.18em; margin-bottom:5px}
+#toast.good b{color:var(--lime)}
+#toast.bad b{color:var(--red)}
+#toast.info b{color:var(--cyan)}
+
+/* touch controls ------------------------------------------------ */
+#touch{position:absolute; z-index:9; inset:auto 0 0 0; display:none; justify-content:space-between;
+  padding:0 10px max(12px, env(safe-area-inset-bottom)); pointer-events:none}
+#touch.on{display:flex}
+.tbtn{pointer-events:auto; width:62px; height:62px; border-radius:18px; display:grid; place-items:center;
+  border:1px solid var(--line); background:rgba(10,20,40,.6); color:var(--ink); backdrop-filter:blur(4px);
+  box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.tbtn:active{background:rgba(30,60,100,.8); transform:scale(.95)}
+.tbtn svg{width:24px; height:24px}
+.tspd{display:flex; flex-direction:column; gap:8px; align-items:flex-end}
+.tspd .tbtn{width:56px; height:46px; border-radius:14px}
+.tspd .tbtn.on{border-color:var(--cyan); background:rgba(34,211,238,.18); box-shadow:0 0 22px rgba(34,211,238,.3)}
+.tspd .tbtn svg{width:18px; height:18px}
+#touch.answers{opacity:0; pointer-events:none}
+#touch.answers .tbtn{pointer-events:none}
+#touch{transition:opacity .18s ease}
+
+/* ============================================================
+   SCREENS
+   ============================================================ */
+.screen{position:absolute; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:safe center;
+  padding:max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  background:radial-gradient(120% 100% at 50% 0%, rgba(10,22,48,.72), rgba(3,6,14,.9) 70%);
+  backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
+  overflow-y:auto; overscroll-behavior:contain; animation:screenin .22s ease both}
+@keyframes screenin{from{opacity:0}to{opacity:1}}
+.screen::-webkit-scrollbar{width:0}
+.screen{touch-action:pan-y}
+.shell{width:min(760px, 100%); display:flex; flex-direction:column; align-items:stretch; gap:clamp(10px,2.4vh,18px); padding:6px 0; margin:auto}
+
+/* menu */
+.brand{text-align:center; position:relative}
+.kicker{font:700 clamp(8.5px,2.2vw,10px)/1.4 var(--mono); letter-spacing:.34em; color:var(--muted); text-transform:uppercase}
+.kicker b{color:var(--cyan)}
+.title{margin:6px 0 2px; font:900 clamp(42px,12.5vw,86px)/.86 var(--sans); letter-spacing:-.03em; text-transform:uppercase}
+.title .l1{display:block; background:linear-gradient(105deg,#e8f2ff 8%,var(--cyan) 42%,var(--violet) 88%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:drop-shadow(0 0 26px rgba(34,211,238,.32))}
+.title .l2{display:block; color:transparent; -webkit-text-stroke:1.5px rgba(167,139,250,.9);
+  text-shadow:0 0 34px rgba(167,139,250,.3); letter-spacing:.02em}
+.tagline{margin:6px 0 0; font:500 clamp(11.5px,3vw,13.5px)/1.45 var(--sans); color:var(--muted)}
+.tagline em{color:var(--ink); font-style:normal; font-weight:700}
+.pills{display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:9px}
+.pill{font:700 9px/1 var(--mono); letter-spacing:.14em; color:var(--muted);
+  border:1px solid var(--line); background:rgba(12,22,42,.6); padding:5px 8px; border-radius:999px}
+.pill.c{color:var(--cyan); border-color:rgba(34,211,238,.3)}
+.pill.v{color:var(--violet); border-color:rgba(167,139,250,.3)}
+.pill.a{color:var(--amber); border-color:rgba(251,191,36,.3)}
+.pill.l{color:var(--lime); border-color:rgba(163,230,53,.3)}
+
+.musicbtn{margin-top:2px; position:relative}
+.musicbtn svg{width:15px;height:15px}
+.musicbadge{color:var(--lime); font-size:11px; margin-left:2px; animation:musicpulse 1.6s ease-in-out infinite}
+@keyframes musicpulse{0%,100%{opacity:1}50%{opacity:.35}}
+.musicpanel{display:flex; flex-direction:column; gap:10px; animation:screenin .2s ease}
+.mp-head h3{margin:0; font:700 9px/1 var(--mono); letter-spacing:.26em; color:var(--dim); display:flex; justify-content:space-between; gap:8px}
+.mp-opt{color:var(--lime); border:1px solid rgba(163,230,53,.3); border-radius:999px; padding:2px 6px; letter-spacing:.14em}
+.mp-sub{margin:7px 0 0; font:500 11px/1.45 var(--sans); color:var(--muted)}
+.mp-sub b{color:#dceaff}
+.mp-controls{display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+.mp-controls .btn{min-height:40px; padding:9px 12px; font-size:10.5px}
+.mp-controls .btn svg{width:14px; height:14px; display:block}
+.mp-controls .playbtn{min-width:76px}
+.mtracks li button svg{width:11px; height:11px; display:block}
+.filebtn{cursor:pointer}
+.badge-play{color:var(--lime)}
+.mpvol{display:flex; align-items:center; gap:7px; font:700 8.5px/1 var(--mono); letter-spacing:.16em; color:var(--dim); margin-left:auto}
+.mpvol input[type=range]{width:92px; accent-color:#22d3ee}
+.mtracks{list-style:none; margin:0; padding:0; display:grid; gap:5px; max-height:168px; overflow-y:auto; scrollbar-width:thin}
+.mtracks li{display:flex; align-items:center; gap:9px; padding:7px 9px; border-radius:9px;
+  background:rgba(8,16,32,.6); border:1px solid rgba(120,190,255,.1); font:600 11px/1.2 var(--sans); color:#cfe0f8; touch-action:pan-y}
+.mtracks li.playing{border-color:rgba(34,211,238,.55); background:linear-gradient(90deg, rgba(34,211,238,.14), rgba(8,16,32,.6))}
+.mtracks li .mti{color:var(--dim); font:700 9px/1 var(--mono); width:14px; text-align:right; flex:none}
+.mtracks li .mtn{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.mtracks li.playing .mtn{color:#fff}
+.mtracks li .mtd{flex:none; font:600 9px/1 var(--mono); color:var(--dim)}
+.mtracks li button{flex:none; width:24px; height:24px; border-radius:6px; display:grid; place-items:center;
+  border:1px solid rgba(120,190,255,.18); background:rgba(14,26,48,.8); color:var(--muted); cursor:pointer; font-size:11px; padding:0}
+.mtracks li button:hover{color:#fff; border-color:rgba(244,63,94,.5)}
+.mtracks li .mtplay{color:var(--cyan)}
+.mp-note{margin:0; font:500 9.5px/1.4 var(--sans); color:var(--dim)}
+.mtempty{padding:12px; text-align:center; font:500 11px/1.5 var(--sans); color:var(--dim);
+  border:1px dashed rgba(120,190,255,.2); border-radius:10px; display:block !important}
+
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:16px;
+  box-shadow:0 24px 70px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); padding:clamp(12px,3vw,18px)}
+
+.btn{ -webkit-appearance:none; appearance:none; cursor:pointer; font-family:var(--sans); font-weight:800;
+  letter-spacing:.1em; text-transform:uppercase; border-radius:12px; border:1px solid var(--line);
+  background:rgba(16,28,52,.8); color:var(--ink); padding:12px 16px; font-size:12px;
+  display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:46px;
+  transition:transform .12s, box-shadow .2s, border-color .2s, background .2s; position:relative; overflow:hidden}
+.btn:hover{border-color:rgba(34,211,238,.5); background:rgba(24,44,78,.85)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:linear-gradient(135deg,#67e8f9 0%,var(--cyan) 38%,var(--violet) 100%);
+  color:#04101c; border:none; box-shadow:0 10px 34px rgba(34,211,238,.32), inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.primary:hover{box-shadow:0 14px 44px rgba(34,211,238,.46), inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.primary:after{content:""; position:absolute; inset:0; background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 48%,transparent 62%);
+  transform:translateX(-120%); animation:sheen 3.4s ease-in-out infinite}
+@keyframes sheen{0%,72%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.btn.big{font-size:clamp(13px,3.6vw,15px); min-height:56px; padding:16px 24px; border-radius:14px; letter-spacing:.16em}
+.btn.ghost{background:rgba(12,22,42,.6)}
+.btn.ghost:hover{background:rgba(20,36,64,.8)}
+.btn.iconbtn2{width:46px; min-width:46px; padding:0}
+.btn kbd{font:700 8.5px/1 var(--mono); letter-spacing:.08em; background:rgba(0,0,0,.16); border:1px solid rgba(0,0,0,.18);
+  border-radius:4px; padding:3px 5px; color:inherit; opacity:.7}
+.btn.ghost kbd{background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.14)}
+
+.cta{display:flex; flex-direction:column; gap:9px}
+.cta-row{display:grid; grid-template-columns:1fr 1fr auto; gap:8px}
+
+.quickgrid{display:grid; grid-template-columns:repeat(3,1fr); gap:7px}
+.qg{border:1px solid rgba(120,190,255,.14); border-radius:11px; background:rgba(10,20,40,.55);
+  padding:9px 10px; display:flex; flex-direction:column; gap:5px}
+.qg-top{display:flex; align-items:center; justify-content:space-between; gap:4px}
+.qg-key{font:800 clamp(12px,3.4vw,15px)/1 var(--mono); color:var(--cyan); letter-spacing:.04em}
+.qg-kbd{font:700 7.5px/1 var(--mono); color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:2px 4px}
+.qg-lab{font:700 7.8px/1.2 var(--mono); letter-spacing:.12em; color:var(--muted)}
+.howpanel{display:grid; gap:8px}
+.hrow{display:grid; grid-template-columns:34px 1fr; gap:10px; align-items:center;
+  padding:8px 10px; border-radius:10px; background:rgba(10,20,40,.55); border:1px solid rgba(120,190,255,.1)}
+.hrow .hicon{width:34px; height:34px; display:grid; place-items:center; border-radius:9px;
+  background:rgba(34,211,238,.1); border:1px solid rgba(34,211,238,.22); color:var(--cyan); font:800 12px/1 var(--mono)}
+.hrow .htxt{font:500 11.5px/1.35 var(--sans); color:#c6d8f5}
+.hrow .htxt b{color:#fff; font-weight:800}
+
+.lbtable h3, .lbwrap h3{margin:0 0 8px; font:700 9px/1 var(--mono); letter-spacing:.26em; color:var(--dim); display:flex; justify-content:space-between}
+ol.lb{list-style:none; margin:0; padding:0; display:grid; gap:4px}
+ol.lb li{display:grid; grid-template-columns:22px 1fr auto auto; gap:9px; align-items:center;
+  font:600 11.5px/1 var(--mono); color:var(--muted); padding:7px 9px; border-radius:8px; background:rgba(8,16,32,.55)}
+ol.lb li .rank{color:var(--dim)}
+ol.lb li .nm{color:#dceaff; font-weight:700; letter-spacing:.08em}
+ol.lb li .ac{font-size:9px; color:var(--dim); letter-spacing:.06em}
+ol.lb li .sc{color:var(--cyan); font-weight:800; font-variant-numeric:tabular-nums}
+ol.lb li.top1{background:linear-gradient(90deg, rgba(34,211,238,.12), rgba(8,16,32,.55)); border:1px solid rgba(34,211,238,.22)}
+ol.lb li.top1 .sc{color:#a5f3fc}
+ol.lb li.fresh{animation:freshrow 1.2s ease}
+@keyframes freshrow{0%{background:rgba(163,230,53,.3)}100%{}}
+.lbempty{font:500 11px/1.4 var(--sans); color:var(--dim); padding:10px; text-align:center; border:1px dashed rgba(120,190,255,.18); border-radius:10px}
+.over-note{margin:9px 0 0; text-align:center; font:600 10px/1.4 var(--mono); letter-spacing:.1em; color:var(--dim)}
+.endless-note{display:inline-block; margin-top:7px; font:700 9.5px/1 var(--mono); letter-spacing:.2em; color:var(--lime);
+  border:1px solid rgba(163,230,53,.3); background:rgba(163,230,53,.08); border-radius:999px; padding:5px 10px}
+.menu-foot{position:static; margin-top:10px; margin-bottom:2px; text-align:center; flex:none;
+  font:500 8.5px/1.4 var(--mono); letter-spacing:.1em; color:#3f5073; pointer-events:none}
+.menu .shell{padding-top:6px; padding-bottom:10px}
+
+/* game over */
+.over-head{text-align:center}
+.over-kicker{font:800 10px/1 var(--mono); letter-spacing:.3em; color:var(--pink)}
+.over-kicker.good{color:var(--lime)}
+.finalscore{font:900 clamp(46px,15vw,88px)/1 var(--sans); letter-spacing:-.02em; margin:6px 0 0;
+  background:linear-gradient(120deg,#fff 10%,var(--cyan) 55%,var(--violet)); -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:drop-shadow(0 0 26px rgba(34,211,238,.3)); font-variant-numeric:tabular-nums}
+.over-best{font:700 10px/1 var(--mono); letter-spacing:.18em; color:var(--muted); margin-top:6px}
+.over-best b{color:var(--amber)}
+.statgrid{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:4px}
+.stat{background:rgba(8,16,32,.6); border:1px solid rgba(120,190,255,.12); border-radius:10px; padding:8px 6px; text-align:center}
+.stat .sv{font:800 clamp(14px,4vw,18px)/1 var(--sans); color:#e9f4ff; font-variant-numeric:tabular-nums}
+.stat .sl{font:700 7.5px/1.2 var(--mono); letter-spacing:.14em; color:var(--dim); margin-top:5px}
+.namerow{display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap}
+.namerow label{display:flex; align-items:center; gap:8px; font:700 9.5px/1 var(--mono); letter-spacing:.16em; color:var(--muted)}
+#nameInput{width:74px; text-align:center; font:800 15px/1 var(--mono); letter-spacing:.18em; text-transform:uppercase;
+  padding:11px 8px; border-radius:10px; border:1px solid rgba(34,211,238,.4); background:rgba(8,18,36,.9); color:var(--cyan); outline:none}
+#nameInput:focus{box-shadow:0 0 0 2px rgba(34,211,238,.28)}
+.over-actions{display:grid; grid-template-columns:1.4fr 1fr; gap:8px}
+.recap{display:grid; gap:6px}
+.recap h3{margin:0; font:700 9px/1 var(--mono); letter-spacing:.26em; color:var(--dim)}
+.rc{margin:0; padding:8px 10px; border-radius:10px; background:rgba(40,10,18,.45); border:1px solid rgba(244,63,94,.22);
+  font:500 11px/1.4 var(--sans); color:#f0c9d1}
+.rc b{color:#ffd9e0; font-weight:700; display:block; margin-bottom:3px}
+.rc .ans{color:var(--lime); font-weight:700}
+.rc.perfect{background:rgba(24,40,10,.4); border-color:rgba(163,230,53,.25); color:#d8ecbd}
+
+/* pause */
+.pause-shell{max-width:440px; width:100%; text-align:center}
+.pause-title{font:900 clamp(28px,9vw,42px)/1 var(--sans); letter-spacing:.04em; margin:0;
+  background:linear-gradient(110deg,#fff,var(--cyan)); -webkit-background-clip:text; background-clip:text; color:transparent}
+.pause-sub{font:500 11.5px/1.5 var(--sans); color:var(--muted); margin:8px 0 14px}
+.pause-btns{display:grid; gap:8px}
+.pause-btns .row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+
+/* study deck */.studybtn{margin-top:0; position:relative; display:none!important}
+.focuspill{display:inline-block; margin-bottom:5px; padding:3px 7px; border-radius:5px;
+  font:800 7.5px/1 var(--mono); letter-spacing:.14em; color:#8fe9fb;
+  background:rgba(9,26,44,.86); border:1px solid rgba(34,211,238,.34); white-space:nowrap}
+@media (max-width:640px){ .focuspill{font-size:6.5px; padding:2px 5px; letter-spacing:.1em} }
+.installbtn{position:relative}
+.installbtn svg{width:16px;height:16px}
+.installbtn.hidden{display:none!important}
+.offlinepanel{max-width:560px; margin:0 auto; width:100%}
+.offline-title{font:800 12px/1 var(--mono); letter-spacing:.18em; color:var(--cyan); margin:0 0 7px}
+.offline-sub{font:500 11.5px/1.45 var(--sans); color:#b9cbe8; margin:0 0 11px}
+.offline-steps{display:grid; gap:7px; margin-bottom:12px}
+.ostep{display:grid; grid-template-columns:20px 1fr; gap:9px; align-items:flex-start;
+  font:500 11.5px/1.4 var(--sans); color:#c8daf6}
+.ostep b{color:#fff; font-weight:800}
+.ostep i{width:20px; height:20px; border-radius:6px; display:grid; place-items:center;
+  font:800 9px/1 var(--mono); color:#04141c; background:var(--cyan); font-style:normal; margin-top:1px}
+.ostep .kbd{font:700 10px/1 var(--mono); background:rgba(120,190,255,.14); border:1px solid rgba(120,190,255,.28);
+  border-radius:4px; padding:2px 5px; color:#a5f3fc}
+/* ---------- study deck: modes, sprint HUD, grading ---------- */
+.modeswitch{display:grid; grid-template-columns:1fr 1fr; gap:7px}
+.modebtn{cursor:pointer; text-align:left; border-radius:11px; padding:9px 11px;
+  border:1px solid var(--line); background:rgba(10,20,38,.86); color:var(--muted);
+  display:grid; gap:2px; transition:.15s}
+.modebtn b{font:800 11px/1.1 var(--mono); letter-spacing:.13em}
+.modebtn span{font:500 9px/1.2 var(--mono); color:#5d7296; letter-spacing:.03em}
+.modebtn.on{border-color:rgba(34,211,238,.6); background:linear-gradient(135deg, rgba(18,52,84,.95), rgba(32,22,64,.9)); color:#fff}
+.modebtn.on b{color:#67e8f9}
+.modebtn.on span{color:#8fb4d8}
+
+.sprintbar{display:grid; gap:8px; padding:10px 11px; border-radius:12px;
+  border:1px solid rgba(34,211,238,.3); background:linear-gradient(180deg, rgba(12,30,54,.92), rgba(6,14,28,.94))}
+.sprintstats{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center}
+.sstat{display:grid; gap:2px}
+.sstat b{font:800 17px/1 var(--sans); color:#fff; font-variant-numeric:tabular-nums}
+.sstat span{font:700 7.5px/1 var(--mono); letter-spacing:.16em; color:#5d7296}
+.sstat.warn b{color:#fbbf24}
+.sstat.crit b{color:#f43f5e}
+.sprinttrack{height:6px; border-radius:3px; background:rgba(255,255,255,.09); overflow:hidden}
+.sprinttrack i{display:block; height:100%; width:0; border-radius:3px;
+  background:linear-gradient(90deg,var(--cyan),var(--lime)); transition:width .3s ease}
+.sprintbtns{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.streakline{font:500 9.5px/1.4 var(--mono); color:#7e93b8; letter-spacing:.02em; text-align:center; min-height:13px}
+.streakline b{color:var(--lime); font-weight:800}
+
+.grades{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:-2px}
+.gradebtn{cursor:pointer; border-radius:10px; padding:8px 4px 7px; display:grid; gap:2px; justify-items:center;
+  border:1px solid var(--line); background:rgba(10,20,38,.9); color:#cfe0f6; transition:.12s; font-family:inherit}
+.gradebtn:hover{transform:translateY(-1px)}
+.gradebtn:active{transform:scale(.97)}
+.gradebtn b{font:800 13px/1 var(--mono); opacity:.8}
+.gradebtn span{font:800 8.5px/1 var(--mono); letter-spacing:.14em}
+.gradebtn i{font:500 8px/1 var(--mono); font-style:normal; color:#5d7296}
+.gradebtn.g1{border-color:rgba(244,63,94,.42); color:#fda4af}
+.gradebtn.g1:hover{background:rgba(120,20,44,.62); border-color:#f43f5e}
+.gradebtn.g2{border-color:rgba(251,191,36,.38); color:#fcd34d}
+.gradebtn.g2:hover{background:rgba(110,74,10,.6); border-color:#fbbf24}
+.gradebtn.g3{border-color:rgba(34,211,238,.4); color:#67e8f9}
+.gradebtn.g3:hover{background:rgba(16,74,98,.6); border-color:#22d3ee}
+.gradebtn.g4{border-color:rgba(163,230,53,.4); color:#d9f99d}
+.gradebtn.g4:hover{background:rgba(52,88,12,.6); border-color:#a3e635}
+@media (max-width:430px){
+  /* phones: keep the card, the grade buttons and the answer on one screen */
+  .studywrap{gap:6px; padding:11px 11px 10px; max-height:calc(100dvh - 8px)}
+  .modeswitch{grid-template-columns:1fr 1fr}
+  .modebtn{padding:7px 9px}
+  .modebtn b{font-size:9.5px}
+  .modebtn span{display:none}
+  .sprintbar{padding:7px 8px; gap:5px}
+  .sstat b{font-size:14px}
+  .sstat span{font-size:6.5px}
+  .sprintbtns{gap:5px}
+  .sprintbtns .smbtn{padding:6px 8px; font-size:8px}
+  .streakline{font-size:8px; min-height:11px}
+  .sfilters{gap:4px}
+  .chip{padding:7px 9px; font-size:8px}
+  #studyUnits .tab{font-size:7.5px; padding:6px 7px}
+  .studybar{gap:6px}
+  .cardstage{gap:6px}
+  /* on a phone the card grows with its content instead of reserving 38vh */
+  .studywrap .flipcard{min-height:0!important; height:auto!important}
+  .flipfront,.flipback{position:relative!important; padding:12px 13px; justify-content:flex-start}
+  .flipface{position:relative!important; height:auto}
+  .flipback{transform:none!important; display:none}
+  .flipcard.flipped .flipfront{display:none}
+  .flipcard.flipped .flipback{display:flex}
+  .ftext{font-size:clamp(15px,4.4vw,19px); flex:0 0 auto; padding:2px 0}
+  .fhint{display:none}
+  .grades{grid-template-columns:repeat(4,1fr); gap:5px; margin-top:2px}
+  .gradebtn{padding:7px 3px 6px}
+  .gradebtn span{font-size:7px; letter-spacing:.06em}
+  .gradebtn i{font-size:7px}
+  .studyfoot{gap:6px}
+  .knowbtn{padding:9px 8px; font-size:9px}
+  .studykeys{display:none}
+}
+/* ---------- pre-run focus picker ---------- */
+.runpick{border:1px solid rgba(34,211,238,.34); border-radius:14px; padding:11px 12px 10px;
+  background:linear-gradient(180deg, rgba(12,30,54,.96), rgba(6,14,28,.97));
+  box-shadow:0 18px 44px rgba(0,0,0,.44), inset 0 1px 0 rgba(255,255,255,.06);
+  animation:rpIn .18s ease both}
+@keyframes rpIn{from{opacity:0; transform:translateY(-6px) scale(.985)}to{opacity:1; transform:none}}
+.rp-head{display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:9px; flex-wrap:wrap}
+.rp-title{font:800 10.5px/1.1 var(--mono); letter-spacing:.18em; color:var(--cyan)}
+.rp-sub{font:500 10px/1.3 var(--mono); color:#5d7296; letter-spacing:.02em}
+.rp-grid{display:grid; grid-template-columns:1fr 1fr; gap:7px}
+.rp-opt{position:relative; cursor:pointer; text-align:left; border-radius:11px; padding:9px 11px 10px;
+  border:1px solid var(--line); background:rgba(10,20,38,.9); color:var(--text);
+  display:grid; gap:3px; transition:transform .12s, border-color .12s, background .12s, box-shadow .12s}
+.rp-opt:hover,.rp-opt:focus-visible{transform:translateY(-1px); border-color:rgba(34,211,238,.6);
+  background:linear-gradient(180deg, rgba(20,44,74,.95), rgba(9,20,36,.96)); outline:none}
+.rp-opt:active{transform:scale(.985)}
+.rp-opt .k{font:800 8px/1 var(--mono); letter-spacing:.16em; color:#5d7296}
+.rp-opt .n{font:800 13px/1.15 var(--sans, system-ui); letter-spacing:.02em; display:flex; align-items:center; gap:6px}
+.rp-opt .n i{width:7px; height:7px; border-radius:2px; display:inline-block; flex:0 0 auto}
+.rp-opt .m{font:500 9.5px/1.25 var(--mono); color:var(--muted); letter-spacing:.02em}
+.rp-opt.wide{grid-column:1/-1}
+.rp-opt.mixed{border-color:rgba(34,211,238,.5); background:linear-gradient(135deg, rgba(18,52,84,.96), rgba(38,24,72,.92))}
+.rp-opt.mixed .n{color:#67e8f9}
+.rp-foot{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:9px; flex-wrap:wrap}
+.rp-foot span{font:500 9px/1.35 var(--mono); color:#41547a; letter-spacing:.04em; max-width:70%}
+.rp-cancel{padding:7px 13px!important; font-size:9px!important}
+body.picking .quickgrid, body.picking .howpanel, body.picking #brandHead .tagline, body.picking #brandHead .pills{opacity:.28; filter:saturate(.4); transition:.2s}
+body.picking .shell{gap:9px}
+body.picking #brandHead{transform:scale(.82); transform-origin:top center; transition:transform .2s ease; margin-bottom:-14px}
+@media (max-width:520px){
+  .rp-grid{grid-template-columns:1fr}
+  .rp-opt .n{font-size:12.5px}
+  .rp-head{flex-direction:column; gap:3px}
+  .rp-foot span{max-width:100%}
+}
+.studybtn svg{width:16px;height:16px}
+.studynew{font:800 7.5px/1 var(--mono); letter-spacing:.16em; color:#04141c; background:var(--lime); border-radius:4px; padding:3px 5px; margin-left:2px}
+.studywrap{max-width:820px; display:flex; flex-direction:column; gap:10px; max-height:calc(100dvh - 28px); overflow-y:auto; touch-action:pan-y; scrollbar-width:thin}
+.sfilters{display:flex; gap:6px; flex-wrap:wrap}
+.chip{cursor:pointer; border-radius:999px; padding:9px 13px; border:1px solid var(--line);
+  background:rgba(12,22,42,.75); color:var(--muted); font:700 9.5px/1 var(--mono); letter-spacing:.12em; transition:.15s}
+.chip.on{color:#04141c; background:linear-gradient(135deg,#67e8f9,var(--cyan)); border-color:transparent; font-weight:800; box-shadow:0 0 20px rgba(34,211,238,.3)}
+.chip:hover{border-color:rgba(34,211,238,.5)}
+.studybar{display:flex; align-items:center; gap:9px; flex-wrap:wrap}
+.sprog{flex:1; min-width:110px; height:6px; border-radius:3px; background:rgba(255,255,255,.08); overflow:hidden}
+.sprog i{display:block; height:100%; width:0; border-radius:3px; background:linear-gradient(90deg,var(--cyan),var(--lime)); transition:width .25s ease}
+.scount{font:700 10px/1 var(--mono); letter-spacing:.1em; color:var(--muted); white-space:nowrap}
+.smbtn{min-height:34px; padding:8px 11px; font-size:9.5px; letter-spacing:.12em}
+
+.cardstage{display:grid; grid-template-columns:auto 1fr auto; gap:8px; align-items:center}
+.flipnav{width:38px !important; min-width:38px; height:52px !important; padding:0}
+.flipnav svg{width:16px;height:16px}
+
+.flipcard{position:relative; perspective:1400px; height:clamp(240px, 38vh, 330px); cursor:pointer; outline:none}
+.flipcard:focus-visible .flipfront,.flipcard:focus-visible .flipback{box-shadow:0 0 0 2px rgba(34,211,238,.6), 0 22px 60px rgba(0,0,0,.55)}
+.flipface{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  border-radius:16px; padding:18px 20px; display:flex; flex-direction:column;
+  border:1px solid rgba(120,190,255,.22); box-shadow:0 22px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+  transition:transform .52s cubic-bezier(.22,.75,.28,1)}
+.flipfront{background:linear-gradient(165deg, rgba(20,34,64,.98), rgba(8,14,30,.99)); transform:rotateY(0deg)}
+.flipback{background:linear-gradient(165deg, rgba(14,32,40,.98), rgba(8,16,24,.99)); transform:rotateY(180deg); overflow-y:auto; touch-action:pan-y}
+.flipcard.flipped .flipfront{transform:rotateY(-180deg)}
+.flipcard.flipped .flipback{transform:rotateY(0deg)}
+.fmeta{display:flex; align-items:center; gap:8px; font:700 9.5px/1 var(--mono); letter-spacing:.14em; color:var(--dim); margin-bottom:10px; flex:none}
+.funit{color:var(--cyan)}
+.ftag{border:1px solid rgba(142,163,201,.3); border-radius:999px; padding:3px 7px; color:var(--muted)}
+.ftag.good{color:var(--lime); border-color:rgba(163,230,53,.35)}
+.ftext{font:800 clamp(17px,3.7vw,23px)/1.32 var(--sans); color:#fff; flex:1; display:flex; align-items:center; justify-content:center; text-align:center; text-wrap:balance; padding:4px 2px}
+.fbacktext{font:500 clamp(13.5px,3.05vw,15.5px)/1.66 var(--sans); color:#e8f2ff; overflow-y:auto; text-wrap:pretty; text-align:left; flex:1; display:flex; flex-direction:column; justify-content:center}
+.fbacktext > .fbwrap{display:block}
+.fbacktext code{display:inline; white-space:normal; word-break:break-word; -webkit-box-decoration-break:clone; box-decoration-break:clone}
+.fbacktext br{display:block; content:''; margin-bottom:5px}
+.fbacktext.long{font-size:clamp(12px,2.7vw,13.5px); line-height:1.55}
+.fbacktext b{color:#fff}
+.fbacktext code{font:700 11.5px/1.5 var(--mono); background:rgba(34,211,238,.12); border:1px solid rgba(34,211,238,.22); color:#a5f3fc; padding:1px 4px; border-radius:4px; white-space:nowrap}
+.fbacktext .src{display:inline-block; margin-top:6px; font:500 10px/1.4 var(--mono); color:var(--dim)}
+.fbacktext .ex{color:#9fb4d8; font-style:italic}
+.fbacktext .warn{color:#fda4af; font-weight:700}
+.fbacktext .good{color:#bef264; font-weight:700}
+.fhint{margin-top:10px; flex:none; text-align:center; font:700 8px/1 var(--mono); letter-spacing:.22em; color:#41547a}
+
+.studyfoot{display:grid; grid-template-columns:1.35fr 1fr; gap:8px}
+.knowbtn{min-height:46px; font-size:10.5px}
+.knowbtn svg{width:15px;height:15px}
+.knowbtn.done{border-color:var(--lime); color:#042000; background:linear-gradient(135deg,#d9f99d,var(--lime)); font-weight:900}
+.againbtn{font-size:10px}
+.studykeys{margin:0; text-align:center; font:500 9px/1.5 var(--mono); letter-spacing:.08em; color:#41547a}
+.overstudy{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px}
+
+@media (max-width:520px){
+  .cardstage{grid-template-columns:1fr; gap:8px}
+  .flipnav{display:none}
+  .flipcard{height:clamp(210px, 40vh, 300px)}
+  .flipface{padding:15px 15px}
+  .ftext{font-size:16px}
+  .fbacktext{font-size:12.5px; line-height:1.5}
+  .studyfoot{grid-template-columns:1fr}
+  .statgrid{grid-template-columns:repeat(4,1fr)}
+}
+@media (max-height:560px){
+  .flipcard{height:clamp(170px, 46vh, 220px)}
+  .flipface{padding:11px 13px}
+  .ftext{font-size:14px}
+  .fbacktext{font-size:11px; line-height:1.42}
+  .fhint{display:none}
+  .studywrap{gap:8px; max-height:calc(100dvh - 12px)}
+}
+
+/* notes */
+.notes{max-width:820px; width:100%}
+.notes-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:4px}
+.notes-title{font:900 clamp(20px,5.5vw,26px)/1.1 var(--sans); letter-spacing:.02em; margin:0}
+.notes-sub{font:500 10.5px/1.4 var(--sans); color:var(--muted); margin:3px 0 0}
+.tabs{display:flex; gap:5px; padding:2px 0 2px; scrollbar-width:none; flex-wrap:wrap; row-gap:6px}
+.tabs::-webkit-scrollbar{display:none}
+#studyUnits .tab{font-size:8.5px; padding:7px 9px; letter-spacing:.09em}
+.tab{flex:none; cursor:pointer; border-radius:999px; padding:7px 10px; border:1px solid var(--line);
+  background:rgba(12,22,42,.7); color:var(--muted); font:700 9px/1 var(--mono); letter-spacing:.12em; white-space:nowrap}
+.tab.on{color:#04141c; background:linear-gradient(135deg,var(--cyan),#67e8f9); border-color:transparent; font-weight:800}
+.notes-body{display:grid; gap:7px}
+.note{display:grid; grid-template-columns:7px 1fr; gap:9px; padding:8px 10px; border-radius:9px;
+  background:rgba(10,20,40,.5); border:1px solid rgba(120,190,255,.1); font:500 11.5px/1.45 var(--sans); color:#c8daf6}
+.note i{width:7px; height:7px; border-radius:2px; background:var(--cyan); margin-top:4px; transform:rotate(45deg)}
+.note b{color:#fff; font-weight:800}
+.note code{font:700 10.5px/1 var(--mono); background:rgba(34,211,238,.12); border:1px solid rgba(34,211,238,.2);
+  color:#a5f3fc; padding:2px 4px; border-radius:4px; white-space:nowrap}
+.notes .closebtn{width:100%; margin-top:12px}
+
+/* phones 361–430px: the HUD must fit between the safe-area padding */
+@media (max-width:430px){
+  #hud{padding-left:10px; padding-right:10px; gap:6px}
+  .hud-left,.hud-right{gap:5px}
+  .stambar{width:104px; height:11px}
+  .stamhead{font-size:7.5px; letter-spacing:.13em}
+  .stamhead b{font-size:10px}
+  .focuspill{font-size:6.5px; padding:2px 5px; letter-spacing:.1em}
+  .speedpill{padding:5px 7px; font-size:9px; min-width:40px}
+  .iconbtn{width:32px; height:32px; border-radius:9px}
+  .iconbtn svg{width:15px; height:15px}
+}
+@media (max-width:390px){
+  .stambar{width:88px}
+  .speedpill{display:none}   /* lowest priority in the HUD */
+}
+@media (max-width:360px){
+  #hud{padding-left:8px; padding-right:8px; gap:6px}
+  .hud-left,.hud-right{gap:5px}
+  .stamwrap{gap:4px}
+  .stamhead{font-size:7px; letter-spacing:.12em}
+  .stamhead b{font-size:9.5px}
+  .stambar{width:92px; height:10px}
+  .stambar .batteries span{width:14px; height:2px}
+  .score{font-size:24px}
+  .score-label{font-size:8px; letter-spacing:.2em}
+  .mult{font-size:8.5px; padding:2px 6px}
+  .speedpill{display:none}
+  .iconbtn{width:31px; height:31px; border-radius:9px}
+  .iconbtn svg{width:14px; height:14px}
+}
+
+@media (max-width:520px){
+  .cta-row{grid-template-columns:1fr 1fr auto}
+  .statgrid{grid-template-columns:repeat(4,1fr); gap:5px}
+  .stat .sl{font-size:6.8px; letter-spacing:.08em}
+  /* stack answers so each one gets the full width and big type */
+  #deck{grid-template-columns:1fr !important; gap:8px; width:calc(100vw - 14px)}
+  .opt{padding:13px 14px; min-height:60px; gap:11px; border-radius:14px}
+  .okey{width:34px; height:34px; font-size:17px; border-radius:10px}
+  .otext{font-size:15px; line-height:1.3}
+  #qcard{padding:12px 14px 13px; width:calc(100vw - 14px)}
+  .qtext{font-size:16.5px; line-height:1.3}
+  .qmeta{font-size:9.5px; margin-bottom:7px}
+  #toast{font-size:12.5px; width:calc(100vw - 16px); padding:10px 13px}
+  .over-actions{grid-template-columns:1fr 1fr}
+}
+@media (max-height:640px){
+  .title{font-size:clamp(34px,10vw,58px)}
+  .brand .tagline{display:none}
+  .shell{gap:9px}
+  .panel{padding:11px}
+}
+@media (max-height:560px){
+  #hud{padding-top:max(4px, env(safe-area-inset-top))}
+  .hud-mid{margin-top:0}
+  .mult{display:none}
+  .score{font-size:24px}
+  .stambar{height:10px;width:96px}
+  .stamhead{font-size:7.5px; letter-spacing:.14em}
+  .stamhead b{font-size:9px}
+  .stambar .batteries span{width:15px;height:2px}
+  .score-label{display:block; font-size:7.5px; margin-bottom:3px}
+  .speedpill{font-size:8.5px;padding:5px 6px;min-width:44px}
+  .iconbtn{width:30px;height:30px}
+  #deck{gap:6px}
+  .opt{min-height:46px; padding:8px 10px; gap:8px; border-radius:11px; align-items:flex-start}
+  .okey{width:24px;height:24px;font-size:12.5px;border-radius:7px;margin-top:1px}
+  .okey i{display:none}
+  .otext{font-size:12px; line-height:1.24}
+  #qcard{padding:8px 11px 9px}
+  .qtext{font-size:14px; line-height:1.26}
+  #toast{top:calc(max(6px, env(safe-area-inset-top)) + 52px); font-size:11px; padding:8px 11px}
+  .tbtn{width:48px;height:48px}
+  #qcard{top:calc(max(6px, env(safe-area-inset-top)) + 52px); padding:7px 10px 8px}
+  .qmeta{display:none}
+  .qtext{font-size:12px; line-height:1.25}
+  .qbar{margin-top:5px}
+  #deck{bottom:max(6px, env(safe-area-inset-bottom)); gap:5px}
+  .opt{min-height:42px; padding:5px 7px}
+  .otext{font-size:10px; line-height:1.18}
+  .okey{width:20px;height:20px;font-size:10px}
+  .okey i{display:none}
+  #toast{top:calc(max(6px, env(safe-area-inset-top)) + 50px); font-size:10.5px}
+  .tbtn{width:52px;height:52px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms !important; transition-duration:.06s !important}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="Packet Runner game field"></canvas>
+  <div class="vignette"></div>
+  <div class="scanlines"></div>
+  <div class="flashlayer" id="flash"></div>
+
+  <!-- ================= HUD ================= -->
+  <header id="hud" class="hidden">
+    <div class="hud-left">
+      <div class="focuspill" id="focusPill" title="Current review focus">MIXED</div>
+      <div class="stamwrap">
+        <div class="stamhead"><span>STAMINA</span><b id="staminaTxt">100%</b></div>
+        <div class="stambar" id="staminaBar" aria-label="Packet stamina">
+          <i id="staminaFill"></i>
+          <div class="batteries" id="hearts" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="hud-mid">
+      <div class="score-label">SCORE</div>
+      <div class="score" id="score">0</div>
+      <div class="mult" id="mult">×1.0</div>
+    </div>
+    <div class="hud-right">
+      <div class="speedpill" id="speedpill">1.0×</div>
+      <button class="iconbtn musicchip hidden" id="hudMusic" aria-label="Music playing — open player" title="Music playing">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16.5" r="2.6"/></svg>
+        <i></i>
+      </button>
+      <button class="iconbtn exitbtn" id="btnExit" aria-label="Finish and log this run" title="Finish &amp; log (H)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+      </button>
+      <button class="iconbtn" id="btnPause" aria-label="Pause game">
+        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============ QUESTION + ANSWERS ============ -->
+  <div id="qcard" aria-live="polite">
+    <div class="qmeta"><span class="qunit" id="qunit">CPE 411 · UNIT 1</span><span class="qtype" id="qtype">CONCEPT</span></div>
+    <div class="qtext" id="qtext"></div>
+    <div class="qbar"><i id="qbarfill"></i></div>
+    <div class="qconfirm" id="qconfirm"><i id="qconfirmfill"></i><span id="qconfirmtext">CENTRE LANE</span></div>
+  </div>
+
+  <div id="deck" class="n3"></div>
+
+  <div id="toast" class="info"><b id="toastTitle">READY</b><span id="toastText"></span></div>
+
+  <!-- ============ TOUCH CONTROLS ============ -->
+  <div id="touch">
+    <button class="tbtn" id="tLeft" aria-label="Move left">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="tspd">
+      <button class="tbtn" id="tBoost" aria-label="Boost">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>
+      </button>
+      <button class="tbtn" id="tBrake" aria-label="Brake">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>
+      </button>
+    </div>
+    <button class="tbtn" id="tRight" aria-label="Move right">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+  </div>
+
+  <!-- ================= MENU ================= -->
+  <section class="screen menu" id="menu">
+    <div class="shell">
+      <div class="brand" id="brandHead">
+        <div class="kicker">CPE 411 · CPE 408 <b>REVIEW ARCADE</b></div>
+        <h1 class="title"><span class="l1">PACKET</span><span class="l2">RUNNER</span></h1>
+        <p class="tagline">Sprint the request pipeline. <em>Dodge the errors.</em> Steer into the correct answer gate.<br><span class="endless-note">∞ Endless run — it never ends unless you exit.</span></p>
+        <div class="pills">
+          <span class="pill c">WEB ENGINEERING U1–U2</span>
+          <span class="pill a">HTTP &amp; FORMS U1–U2</span>
+          <span class="pill l">90 REVIEW ITEMS</span>
+        </div>
+      </div>
+
+      <div class="quickgrid">
+        <div class="qg"><div class="qg-top"><span class="qg-key">◀ ▶</span><span class="qg-kbd">A / D</span></div><div class="qg-lab">SWITCH LANES</div></div>
+        <div class="qg"><div class="qg-top"><span class="qg-key">▲</span><span class="qg-kbd">W</span></div><div class="qg-lab">BOOST · MORE SCORE</div></div>
+        <div class="qg"><div class="qg-top"><span class="qg-key">1 2 3</span><span class="qg-kbd">TAP</span></div><div class="qg-lab">ANSWER GATES</div></div>
+      </div>
+
+      <div class="cta">
+        <button class="btn primary big" id="btnStart">DEPLOY <kbd>ENTER</kbd></button>
+        <div class="runpick" id="runPick" hidden>
+          <div class="rp-head">
+            <div class="rp-title">WHAT ARE WE REVIEWING?</div>
+            <div class="rp-sub">Pick a focus — the run only asks questions from that set.</div>
+          </div>
+          <div class="rp-grid" id="rpGrid"></div>
+          <div class="rp-foot">
+            <span>Mix all four units for full coverage, or drill one course or unit.</span>
+            <button class="btn ghost rp-cancel" id="rpCancel" type="button">CANCEL</button>
+          </div>
+        </div>
+        <div class="cta-row">
+          <button class="btn ghost" id="btnHow">HOW TO PLAY</button>
+          <button class="btn ghost" id="btnNotes">UNIT NOTES</button>
+          <button class="btn ghost iconbtn2" id="btnSound" aria-label="Toggle sound"></button>
+        </div>
+        <button class="btn ghost studybtn" id="btnStudy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="13" rx="2.2"/><path d="M7.5 3.5h10A2.5 2.5 0 0 1 20 6v10"/></svg>
+          STUDY DECK <span class="studynew">FLASH CARDS</span>
+        </button>
+        <button class="btn ghost musicbtn" id="btnMusic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16.5" r="2.6"/></svg>
+          <span id="musicBtnLabel">MUSIC &amp; PLAYLIST</span>
+          <span class="musicbadge hidden" id="musicBadge">●</span>
+        </button>
+        <button class="btn ghost installbtn hidden" id="btnInstall">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1.5"/></svg>
+          <span id="installLabel">INSTALL · PLAY OFFLINE</span>
+        </button>
+      </div>
+
+      <!-- install / offline hint sheet -->
+      <div class="panel offlinepanel hidden" id="offlinePanel">
+        <h3 class="offline-title" id="offlineTitle">PLAY OFFLINE</h3>
+        <p class="offline-sub" id="offlineSub">Add Packet Runner to your home screen — after that it opens with no internet at all.</p>
+        <div class="offline-steps" id="offlineSteps"></div>
+        <button class="btn ghost closebtn" id="offlineClose" type="button">GOT IT</button>
+      </div>
+
+      <div class="panel howpanel hidden" id="howPanel">
+        <div class="hrow"><div class="hicon">◀▶</div><div class="htxt"><b>Switch lanes</b> with ← → , A / D, swipe, or tap the sides.</div></div>
+        <div class="hrow"><div class="hicon">▲</div><div class="htxt"><b>Boost</b> with ↑ / W or swipe up — more score, tighter reaction time.</div></div>
+        <div class="hrow"><div class="hicon">▼</div><div class="htxt"><b>Brake</b> with ↓ / S or swipe down to buy time at a gate.</div></div>
+        <div class="hrow"><div class="hicon">?</div><div class="htxt"><b>Answer gates:</b> steer into the portal with the correct answer. Keys 1 / 2 / 3 or tap an answer also work.</div></div>
+        <div class="hrow"><div class="hicon">◎</div><div class="htxt"><b>CHOOSE YOUR FOCUS.</b> DEPLOY first asks what you are reviewing — <b>Mixed</b> (all four units), <b>Web Engineering</b>, <b>Elective 4</b>, or a single unit. Only questions from that set appear. Your last choice is remembered.</div></div>
+        <div class="hrow"><div class="hicon">⏱</div><div class="htxt"><b>The clock matches the text.</b> Short one-liners get about 9 seconds; long scenario prompts and answers get up to 21. Read first — you are never rushed on a wall of text.</div></div>
+        <div class="hrow"><div class="hicon">▤</div><div class="htxt"><b>STUDY DECK</b> (menu or pause) flips through all 200 flash cards — <b>50 per unit</b> for both courses. Filter to <b>Web Engineering</b>, <b>Elective 4</b>, or mix them, and mark what you already know.</div></div>
+        <div class="hrow"><div class="hicon">◆</div><div class="htxt">Grab <b>data bits</b> for score. Red <b>error blocks</b> (404, 500, 403…) and wrong answers drain your <b>stamina</b>. Stamina recharges over time and when you clear gates — it never ends your run.</div></div>
+        <div class="hrow"><div class="hicon">∞</div><div class="htxt">The run is <b>endless</b>. Leave whenever you like with the <b>exit</b> button (top right, or <b>H</b>) — your score is logged to the local board.</div></div>
+      </div>
+
+      <div class="panel musicpanel hidden" id="musicPanel">
+        <div class="mp-head">
+          <h3><span>BACKGROUND MUSIC</span><span class="mp-opt">OPTIONAL</span></h3>
+          <p class="mp-sub">Pick audio files from this device. They play only in this browser tab —
+            <b>nothing is uploaded, nothing leaves your machine</b>, and the list is saved for next time.</p>
+        </div>
+        <div class="mp-controls">
+          <label class="btn ghost filebtn" for="musicInput">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            ADD TRACKS
+          </label>
+          <input type="file" id="musicInput" accept="audio/*" multiple hidden />
+          <button class="btn ghost playbtn" id="musicPlay">PLAY</button>
+          <button class="btn ghost" id="musicPrev" aria-label="Previous track">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2.4v14H6z"/><path d="M20 5.6v12.8L9.4 12z"/></svg>
+          </button>
+          <button class="btn ghost" id="musicNext" aria-label="Next track">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.6 5H18v14h-2.4z"/><path d="M4 5.6v12.8L14.6 12z"/></svg>
+          </button>
+          <label class="mpvol"><span>VOL</span><input type="range" id="musicVol" min="0" max="100" value="45" /></label>
+        </div>
+        <ol class="mtracks" id="musicTracks"></ol>
+        <p class="mp-note">Browsers block autoplay until you tap — press PLAY (or hit a key) and it keeps looping through your list.</p>
+      </div>
+
+      <div class="panel lbtable">
+        <h3><span>LOCAL LEADERBOARD</span><span id="lbSub">TOP 5</span></h3>
+        <ol class="lb" id="lbList"></ol>
+      </div>
+    </div>
+    <div class="menu-foot">built from the Unit 1–2 handouts · bulsu meneses campus</div>
+  </section>
+
+  <!-- ================= PAUSE ================= -->
+  <section class="screen hidden" id="pause">
+    <div class="panel pause-shell">
+      <h2 class="pause-title">PAUSED</h2>
+      <p class="pause-sub">The run is endless — nothing here can kill it. Take a breath, look something up, then jump back in.</p>
+      <div class="pause-btns">
+        <button class="btn primary big" id="btnResume">RESUME <kbd>P</kbd></button>
+        <div class="row">
+          <button class="btn ghost" id="btnPauseStudy">STUDY DECK</button>
+          <button class="btn ghost" id="btnQuit">FINISH &amp; EXIT</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= GAME OVER ================= -->
+  <section class="screen hidden" id="over">
+    <div class="shell">
+      <div class="over-head">
+        <div class="over-kicker" id="overKicker">RUN LOGGED</div>
+        <div class="finalscore" id="finalScore">0</div>
+        <div class="over-best" id="finalBest">BEST <b>0</b></div>
+      </div>
+      <div class="panel">
+        <div class="statgrid">
+          <div class="stat"><div class="sv" id="stAcc">0%</div><div class="sl">ACCURACY</div></div>
+          <div class="stat"><div class="sv" id="stStreak">0</div><div class="sl">BEST STREAK</div></div>
+          <div class="stat"><div class="sv" id="stGates">0</div><div class="sl">GATES</div></div>
+          <div class="stat"><div class="sv" id="stDist">0m</div><div class="sl">DISTANCE</div></div>
+        </div>
+        <div class="namerow hidden" id="nameRow" style="margin-top:10px">
+          <label>INITIALS <input id="nameInput" maxlength="3" value="YOU" autocomplete="off" spellcheck="false" /></label>
+          <button class="btn primary" id="btnSaveScore">SAVE SCORE</button>
+        </div>
+        <div class="over-actions" style="margin-top:10px">
+          <button class="btn primary big" id="btnRestart">RUN AGAIN <kbd>R</kbd></button>
+          <button class="btn ghost big" id="btnMenu">MENU</button>
+        </div>
+        <p class="over-note">You exited this run on purpose. Your score is on the board below.</p>
+      </div>
+      <div class="panel recap" id="recapPanel"></div>
+      <div class="overstudy">
+        <button class="btn ghost" id="btnOverStudy">STUDY DECK</button>
+        <button class="btn ghost" id="btnOverNotes">UNIT NOTES</button>
+      </div>
+      <div class="panel lbwrap">
+        <h3><span>LOCAL LEADERBOARD</span><span id="lbSubOver"></span></h3>
+        <ol class="lb" id="lbListOver"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= STUDY / FLASH CARDS ================= -->
+  <section class="screen hidden" id="study">
+    <div class="panel notes studywrap">
+      <div class="notes-head">
+        <div>
+          <h2 class="notes-title">STUDY DECK</h2>
+          <p class="notes-sub">Flip through the full Unit 1–2 material for both courses. Tap a card to reveal the answer.</p>
+        </div>
+        <button class="btn ghost iconbtn2" id="btnStudyClose" aria-label="Close study deck">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <!-- review mode -->
+      <div class="modeswitch" role="tablist" aria-label="Review mode">
+        <button class="modebtn on" id="modeSprint" role="tab" aria-selected="true">
+          <b>⚡ 5-MIN SPRINT</b><span>High-yield cards first</span>
+        </button>
+        <button class="modebtn" id="modeFull" role="tab" aria-selected="false">
+          <b>▤ FULL DECK</b><span>Browse all 200</span>
+        </button>
+      </div>
+
+      <!-- sprint HUD -->
+      <div class="sprintbar hidden" id="sprintBar">
+        <div class="sprintstats">
+          <div class="sstat"><b id="spDue">0</b><span>DUE</span></div>
+          <div class="sstat"><b id="spNew">0</b><span>NEW</span></div>
+          <div class="sstat"><b id="spTime">5:00</b><span>LEFT</span></div>
+        </div>
+        <div class="sprinttrack"><i id="sprintProgFill"></i></div>
+        <div class="sprintbtns">
+          <button class="btn ghost smbtn" id="sprintStart">START 5-MIN</button>
+          <button class="btn ghost smbtn" id="sprintReset" title="Clear streak + schedule for this filter">RESET PROGRESS</button>
+        </div>
+        <div class="streakline" id="streakLine"></div>
+      </div>
+
+      <div class="sfilters">
+        <button class="chip on" data-focus="all">MIXED · BOTH</button>
+        <button class="chip" data-focus="WE">CPE 411 · WEB ENG</button>
+        <button class="chip" data-focus="E4">CPE 408 · ELECTIVE 4</button>
+      </div>
+      <div class="tabs" id="studyUnits"></div>
+
+      <div class="studybar">
+        <span class="sprog"><i id="studyProgFill"></i></span>
+        <span class="scount" id="studyCount">0 / 0</span>
+        <button class="btn ghost smbtn" id="studyShuffle">SHUFFLE</button>
+        <button class="btn ghost smbtn" id="studyReset" title="Clear known marks for this filter">RESET</button>
+      </div>
+
+      <div class="cardstage">
+        <button class="btn ghost iconbtn2 flipnav" id="studyPrev" aria-label="Previous card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="flipcard" id="studyCard" role="button" tabindex="0" aria-label="Flip card">
+          <div class="flipface flipfront">
+            <div class="fmeta"><span class="funit" id="fUnit">CPE 411 · U1</span><span class="ftag" id="fTag">CONCEPT</span></div>
+            <div class="ftext" id="fFront"></div>
+            <div class="fhint">TAP / SPACE TO FLIP</div>
+          </div>
+          <div class="flipface flipback">
+            <div class="fmeta"><span class="funit" id="bUnit">CPE 411 · U1</span><span class="ftag good">ANSWER</span></div>
+            <div class="ftext fbacktext" id="fBack"></div>
+            <div class="fhint">TAP / SPACE TO FLIP BACK</div>
+          </div>
+        </div>
+        <button class="btn ghost iconbtn2 flipnav" id="studyNext" aria-label="Next card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
+      <div class="studyfoot">
+        <button class="btn ghost knowbtn" id="studyKnown">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+          <span id="studyKnownLabel">MARK AS KNOWN</span>
+        </button>
+        <button class="btn ghost knowbtn againbtn" id="studyAgain">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          REVIEW AGAIN
+        </button>
+      </div>
+
+      <!-- SM-2 grading, shown on the answer side -->
+      <div class="grades hidden" id="gradeBar">
+        <button class="gradebtn g1" data-grade="0"><b>1</b><span>AGAIN</span><i>1m</i></button>
+        <button class="gradebtn g2" data-grade="1"><b>2</b><span>HARD</span><i>1d</i></button>
+        <button class="gradebtn g3" data-grade="2"><b>3</b><span>GOOD</span><i>3d</i></button>
+        <button class="gradebtn g4" data-grade="3"><b>4</b><span>EASY</span><i>7d</i></button>
+      </div>
+      <p class="studykeys">SPACE flips · <b>1–4 grades</b> · ← → move · K known · ESC closes. Progress saves on this device.</p>
+    </div>
+  </section>
+
+  <!-- ================= NOTES ================= -->
+  <section class="screen hidden" id="notes">
+    <div class="panel notes">
+      <div class="notes-head">
+        <div>
+          <h2 class="notes-title">UNIT NOTES</h2>
+          <p class="notes-sub">Straight from the CPE 411 / CPE 408 Unit 1–2 handouts. Read a tab, then run again.</p>
+        </div>
+        <button class="btn ghost iconbtn2" id="btnNotesClose" aria-label="Close notes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="tabs" id="noteTabs"></div>
+      <div class="notes-body" id="notesBody"></div>
+      <button class="btn primary closebtn" id="btnNotesDone">BACK</button>
+    </div>
+  </section>
+</div>
+
+<script src="questions.js"></script>
+<script src="game.js"></script>
+<script src="study-data.js"></script>
+<script src="srs.js"></script>
+<script src="study.js"></script>
+<script src="music.js"></script>
+<script>
+/* ============================================================
+   PWA: registration, install prompt, offline readiness
+   ============================================================ */
+(function () {
+  'use strict';
+  var isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+  var deferredPrompt = null;
+  var btn = document.getElementById('btnInstall');
+  var panel = document.getElementById('offlinePanel');
+  var label = document.getElementById('installLabel');
+  var stepsEl = document.getElementById('offlineSteps');
+  var titleEl = document.getElementById('offlineTitle');
+  var subEl = document.getElementById('offlineSub');
+
+  var standalone = window.matchMedia('(display-mode: standalone)').matches
+    || window.matchMedia('(display-mode: fullscreen)').matches
+    || window.navigator.standalone === true;
+
+  function showSteps(html) { if (stepsEl) stepsEl.innerHTML = html; }
+  function openPanel() { if (panel) panel.classList.remove('hidden'); }
+  function closePanel() { if (panel) panel.classList.add('hidden'); }
+
+  /* ---- install button visibility ---- */
+  function refresh() {
+    if (!btn) return;
+    var show = false;
+    if (standalone) {
+      // already installed: hide the install CTA entirely
+      btn.classList.add('hidden');
+      return;
+    }
+    // Always offer the button: when the browser provides its own prompt we use
+    // it, otherwise we show the exact manual steps. Desktop Chrome/Safari do
+    // not always expose beforeinstallprompt, and hiding the CTA everywhere
+    // would leave those users with no way to install.
+    show = true;
+    if (deferredPrompt) {
+      if (label) label.textContent = 'INSTALL · PLAY OFFLINE';
+    } else if (isIOS()) {
+      if (label) label.textContent = 'ADD TO HOME SCREEN';
+    } else {
+      if (label) label.textContent = 'INSTALL · PLAY OFFLINE';
+    }
+    btn.classList.toggle('hidden', !show);
+  }
+
+  function isIOS() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    refresh();
+  });
+
+  window.addEventListener('appinstalled', function () {
+    deferredPrompt = null;
+    if (btn) btn.classList.add('hidden');
+    try { if (window.__PRMsg) window.__PRMsg('info', 'INSTALLED', 'Packet Runner now runs offline from your home screen.', 3.2); } catch (err) {}
+  });
+
+  if (btn) {
+    btn.addEventListener('click', function () {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(function (c) {
+          if (c && c.outcome === 'accepted') { if (btn) btn.classList.add('hidden'); }
+          deferredPrompt = null;
+          refresh();
+        }).catch(function () {});
+        return;
+      }
+      // manual instructions (iOS Safari, or a browser that hides the prompt)
+      if (isIOS()) {
+        if (titleEl) titleEl.textContent = 'ADD TO HOME SCREEN';
+        if (subEl) subEl.textContent = 'Safari on iPhone and iPad installs web apps from the Share menu. Takes three taps, then it works offline.';
+        showSteps(
+          '<div class="ostep"><i>1</i><div>Tap the <b>Share</b> button <span class="kbd">□↑</span> in Safari\'s toolbar.</div></div>' +
+          '<div class="ostep"><i>2</i><div>Scroll and choose <b>Add to Home Screen</b>.</div></div>' +
+          '<div class="ostep"><i>3</i><div>Tap <b>Add</b>. Open it from your home screen — no internet needed.</div></div>'
+        );
+      } else {
+        if (titleEl) titleEl.textContent = 'PLAY OFFLINE';
+        if (subEl) subEl.textContent = 'Install Packet Runner once, then it opens full-screen with no internet — the game, all 90 questions and all 200 cards are already cached on your device.';
+        showSteps(
+          '<div class="ostep"><i>1</i><div><b>Chrome / Edge (desktop):</b> click the <b>install icon</b> <span class="kbd">⊕</span> at the right end of the address bar, or open the menu <span class="kbd">⋮</span> → <b>Install Packet Runner</b>.</div></div>' +
+          '<div class="ostep"><i>2</i><div><b>Android Chrome:</b> menu <span class="kbd">⋮</span> → <b>Add to Home screen</b> → <b>Install</b>.</div></div>' +
+          '<div class="ostep"><i>3</i><div>Launch it from your home screen or app list. It works offline from then on.</div></div>'
+        );
+      }
+      openPanel();
+    });
+  }
+  var closeBtn = document.getElementById('offlineClose');
+  if (closeBtn) closeBtn.addEventListener('click', closePanel);
+
+  /* ---- service worker ---- */
+  var offlineReady = false;
+  if ('serviceWorker' in navigator && isHttp) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        // an update is waiting: activate it on the next load
+        reg.addEventListener('updatefound', function () {
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              try { if (window.__PRMsg) window.__PRMsg('info', 'UPDATE READY', 'Reload to get the newest build.', 3); } catch (e) {}
+            }
+          });
+        });
+      }).catch(function () {});
+
+      if (navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function () { offlineReady = true; }).catch(function () {});
+      }
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        if (e.data && e.data.type === 'SW_ACTIVE') offlineReady = true;
+      });
+    });
+  } else {
+    // file:// preview: everything is local already
+    offlineReady = true;
+  }
+
+  /* expose for the menu + tests */
+  window.__PRPWA = {
+    canInstall: function () { return !!deferredPrompt; },
+    isInstalled: function () { return standalone; },
+    isIOS: isIOS,
+    offlineReady: function () { return offlineReady; },
+    openPanel: openPanel, closePanel: closePanel
+  };
+
+  document.addEventListener('DOMContentLoaded', refresh);
+  refresh();
+})();
+</script>
+</body>
+</html>
