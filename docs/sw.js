@@ -3,7 +3,7 @@
    Offline-first app shell. Everything the game needs is local,
    so a fully cached install runs with no network at all.
    ============================================================ */
-const VERSION = 'v10';
+const VERSION = 'v12';
 const CACHE = 'packet-runner-' + VERSION;
 
 /* Everything required to run with the network switched off. */
@@ -13,6 +13,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './game.js',
   './questions.js',
+  './notes-data.js',
   './study-data.js',
   './srs.js',
   './study.js',

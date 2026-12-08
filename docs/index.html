@@ -140,6 +140,17 @@ canvas#game{position:absolute; inset:0; width:100%; height:100%; display:block; 
   transition:transform .1s, border-color .15s, background .15s, box-shadow .2s; font-family:var(--sans)}
 .opt:hover{border-color:rgba(34,211,238,.85); background:linear-gradient(180deg, rgba(32,54,92,.99), rgba(13,24,46,.99))}
 .opt:active{transform:scale(.98)}
+/* press-and-hold: the ring fills, the answer only commits at 100% */
+.opt.holding{border-color:rgba(34,211,238,.9); background:linear-gradient(180deg, rgba(26,58,88,.99), rgba(10,24,44,.99));
+  box-shadow:0 14px 38px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1), 0 0 0 1px rgba(34,211,238,.25)}
+.opt.holding .otext{opacity:.92}
+.ohold{position:absolute; left:0; right:0; bottom:0; height:4px; border-radius:0 0 15px 15px;
+  transform-origin:left center; transform:scaleX(var(--hold,0));
+  background:linear-gradient(90deg,#67e8f9,#a3e635); pointer-events:none;
+  box-shadow:0 0 12px rgba(34,211,238,.75)}
+.opt.holding::after{content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  box-shadow:inset 0 0 0 1.5px rgba(163,230,53,calc(var(--hold,0) * .75))}
+@media (prefers-reduced-motion:reduce){ .ohold{transition:none} }
 .okey{flex:none; width:38px; height:38px; border-radius:11px; display:grid; place-items:center; position:relative;
   font:900 19px/1 var(--mono); color:#03131c; background:linear-gradient(135deg,#a5f3fc,var(--cyan));
   box-shadow:0 0 20px rgba(34,211,238,.55), inset 0 1px 0 rgba(255,255,255,.7)}
@@ -408,9 +419,25 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
 .grades{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:-2px}
 .gradebtn{cursor:pointer; border-radius:12px; padding:11px 5px 10px; display:grid; gap:3px; justify-items:center;
   min-height:60px; align-content:center;
-  border:1px solid var(--line); background:rgba(10,20,38,.9); color:#cfe0f6; transition:.12s; font-family:inherit}
-.gradebtn:hover{transform:translateY(-1px)}
-.gradebtn:active{transform:scale(.97)}
+  border:1px solid var(--line); background:rgba(10,20,38,.9); color:#cfe0f6; font-family:inherit;
+  transition:background .16s ease, border-color .16s ease, box-shadow .16s ease;
+  transform:translateZ(0);
+  /* they arrive in a quick stagger, never a jump: the row keeps its height and
+     each button lifts into place with a soft overshoot */
+  animation:gradeIn .34s cubic-bezier(.22,1.28,.36,1) both}
+.gradebtn:nth-child(2){animation-delay:.045s}
+.gradebtn:nth-child(3){animation-delay:.09s}
+.gradebtn:nth-child(4){animation-delay:.135s}
+@keyframes gradeIn{
+  from{opacity:0; transform:translateY(9px) scale(.965)}
+  60%{opacity:1}
+  to{opacity:1; transform:translateY(0) scale(1)}
+}
+@media (prefers-reduced-motion:reduce){
+  .gradebtn{animation:none}
+}
+.gradebtn:hover{transform:translateY(-1px); box-shadow:0 6px 18px rgba(0,0,0,.34)}
+.gradebtn:active{transform:scale(.97); transition-duration:.08s}
 .gradebtn b{font:800 16px/1 var(--mono); opacity:.85}
 .gradebtn span{font:800 10px/1 var(--mono); letter-spacing:.12em}
 .gradebtn i{font:600 9.5px/1 var(--mono); font-style:normal; color:#7d92b8}
@@ -441,11 +468,17 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
   .studybar{gap:6px}
   .cardstage{gap:6px}
   /* on a phone the card grows with its content instead of reserving 38vh */
-  /* the card may grow a little with its text, but it is capped so the grade
-     row underneath always stays on screen — long answers scroll inside the face */
-  .studywrap .flipcard{min-height:0!important; height:auto!important; max-height:38vh; overflow:hidden}
-  .flipcard .flipface{position:relative!important; height:auto; max-height:38vh}
+  /* A fixed card box. When the height followed the content, flipping to a
+     longer answer pushed the grade buttons down by 70-90px mid-tap. The box is
+     now one stable size and the answer scrolls inside it. */
+  .studywrap .flipcard{min-height:0!important; height:24vh!important; max-height:none!important; overflow:hidden}
+  .flipcard .flipface{position:relative!important; height:24vh!important}
+  .flipcard .flipfront{overflow:hidden}
   .flipcard .flipback{overflow-y:auto!important; touch-action:pan-y}
+  /* reserve the grade row's space at all times so nothing jumps when the
+     answer side appears */
+  .grades{min-height:64px; align-items:stretch}
+  .grades.hidden{display:grid!important; visibility:hidden; pointer-events:none}
   .flipcard .flipfront,.flipcard .flipback{position:relative!important; padding:12px 13px; justify-content:flex-start}
   /* Only one face on screen at a time. On phones the faces are stacked in
      normal flow (position:relative), so the base `.flipface{display:flex}`
@@ -538,9 +571,16 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
 .funit{color:var(--cyan)}
 .ftag{border:1px solid rgba(142,163,201,.3); border-radius:999px; padding:3px 7px; color:var(--muted)}
 .ftag.good{color:var(--lime); border-color:rgba(163,230,53,.35)}
-.ftext{font:800 clamp(17px,3.7vw,23px)/1.32 var(--sans); color:#fff; flex:1; display:flex; align-items:center; justify-content:center; text-align:center; text-wrap:balance; padding:4px 2px}
+.ftext{font:800 clamp(17px,3.7vw,23px)/1.32 var(--sans); color:#fff; flex:1;
+  display:flex; align-items:center; justify-content:center; text-align:center;
+  text-wrap:balance; padding:4px 2px}
+/* The flex centring lives on .ftext; the content sits in .fwrap so that a bare
+   <b> keeps its inline flow and the sentence wraps as one block of text. */
+.ftext > .fwrap{display:block; width:100%}
+.ftext b, .ftext i, .ftext em, .ftext code{display:inline; white-space:normal}
 .fbacktext{font:500 clamp(13.5px,3.05vw,15.5px)/1.66 var(--sans); color:#e8f2ff; overflow-y:auto; text-wrap:pretty; text-align:left; flex:1; display:flex; flex-direction:column; justify-content:center}
 .fbacktext > .fbwrap{display:block; width:100%; word-break:normal; overflow-wrap:break-word; hyphens:none; text-align:left}
+.fbacktext b, .fbacktext i, .fbacktext em, .fbacktext span{display:inline!important}
 .fbacktext{word-break:normal; overflow-wrap:break-word; hyphens:none}
 .ftext{word-break:normal; overflow-wrap:break-word}
 .fbacktext code{display:inline; white-space:normal; word-break:normal; overflow-wrap:anywhere;
@@ -587,7 +627,7 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
 }
 
 /* notes */
-.notes{max-width:820px; width:100%}
+.notes{max-width:820px; width:100%; max-height:calc(100dvh - 16px); display:flex; flex-direction:column}
 .notes-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:4px}
 .notes-title{font:900 clamp(20px,5.5vw,26px)/1.1 var(--sans); letter-spacing:.02em; margin:0}
 .notes-sub{font:500 10.5px/1.4 var(--sans); color:var(--muted); margin:3px 0 0}
@@ -597,15 +637,36 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
 .tab{flex:none; cursor:pointer; border-radius:999px; padding:7px 10px; border:1px solid var(--line);
   background:rgba(12,22,42,.7); color:var(--muted); font:700 9px/1 var(--mono); letter-spacing:.12em; white-space:nowrap}
 .tab.on{color:#04141c; background:linear-gradient(135deg,var(--cyan),#67e8f9); border-color:transparent; font-weight:800}
-.notes-body{display:grid; gap:7px}
-.note{display:grid; grid-template-columns:7px 1fr; gap:9px; padding:8px 10px; border-radius:9px;
-  background:rgba(10,20,40,.5); border:1px solid rgba(120,190,255,.1); font:500 11.5px/1.45 var(--sans); color:#c8daf6}
+.notes-body{display:grid; gap:7px; overflow-y:auto; flex:1 1 auto; min-height:0;
+  touch-action:pan-y; scrollbar-width:thin; padding-right:2px;
+  overscroll-behavior:contain; -webkit-overflow-scrolling:touch}
+.note{display:grid; grid-template-columns:7px minmax(0,1fr); gap:9px; padding:8px 10px; border-radius:9px;
+  background:rgba(10,20,40,.5); border:1px solid rgba(120,190,255,.1);
+  font:500 11.5px/1.45 var(--sans); color:#c8daf6;
+  min-width:0; overflow-wrap:break-word; word-break:normal}
+.note > div{min-width:0; overflow-wrap:break-word}
 .note i{width:7px; height:7px; border-radius:2px; background:var(--cyan); margin-top:4px; transform:rotate(45deg)}
 .note b{color:#fff; font-weight:800}
-.note code{font:700 10.5px/1 var(--mono); background:rgba(34,211,238,.12); border:1px solid rgba(34,211,238,.2);
-  color:#a5f3fc; padding:2px 4px; border-radius:4px; white-space:nowrap}
-.notes .closebtn{width:100%; margin-top:12px}
+.note code{font:700 10.5px/1.4 var(--mono); background:rgba(34,211,238,.12); border:1px solid rgba(34,211,238,.2);
+  color:#a5f3fc; padding:2px 4px; border-radius:4px;
+  white-space:normal; overflow-wrap:anywhere; word-break:break-word}
+/* the section title is its own element, so inline emphasis inside the body
+   stays inline — a plain .note b rule would turn every bold phrase into a block */
+.note .ntitle{display:block; margin:0 0 4px; color:#dbeafe; font:800 11.5px/1.3 var(--sans);
+  letter-spacing:.01em; overflow-wrap:break-word}
+.note div b,.note div i,.note div em{display:inline; font-weight:800; color:#e8f1ff}
+.notes .closebtn{width:100%; margin-top:10px; flex:none}
+.notes-count{font:700 8.5px/1 var(--mono); letter-spacing:.14em; color:#5d7296; padding:0 2px 2px}
 
+@media (max-width:520px){
+  .notes{padding:12px 12px 11px}
+  .notes-title{font-size:19px}
+  .notes-sub{font-size:9.5px}
+  .note{font-size:12px; line-height:1.5; padding:9px 10px; grid-template-columns:6px minmax(0,1fr); gap:8px}
+  .note .ntitle{font-size:12px; margin-bottom:4px}
+  .note div b,.note div i,.note div em{font-size:12px}
+  .note code{font-size:10px; padding:1px 3px}
+}
 /* phones 361–430px: the HUD must fit between the safe-area padding */
 @media (max-width:430px){
   #hud{padding-left:10px; padding-right:10px; gap:6px}
@@ -717,7 +778,8 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
   .cta-row #btnHow, .cta-row #btnNotes{font-size:10px}
   /* tightest phones: shrink the sprint chrome before the card */
   .studywrap{gap:5px; padding:9px 9px 8px}
-  .studywrap .flipcard, .studywrap .flipcard .flipface{max-height:30vh}
+  .studywrap .flipcard, .studywrap .flipcard .flipface{height:22vh!important}
+  .grades{min-height:58px}
   .sprintbar{padding:6px 7px}
   .sstat b{font-size:12px}
   .sstat span{font-size:6px}
@@ -795,18 +857,6 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
   <div id="toast" class="info"><b id="toastTitle">READY</b><span id="toastText"></span></div>
 
   <!-- ============ TOUCH CONTROLS ============ -->
-  <!-- steering is swipe / tap the canvas; only the speed controls stay on screen -->
-  <div id="touch">
-    <div class="tspd">
-      <button class="tbtn" id="tBoost" aria-label="Boost">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>
-      </button>
-      <button class="tbtn" id="tBrake" aria-label="Brake">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>
-      </button>
-    </div>
-  </div>
-
   <!-- ================= MENU ================= -->
   <section class="screen menu" id="menu">
     <div class="shell">
@@ -1080,6 +1130,7 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
 
 <script src="questions.js"></script>
 <script src="game.js"></script>
+<script src="notes-data.js"></script>
 <script src="study-data.js"></script>
 <script src="srs.js"></script>
 <script src="study.js"></script>

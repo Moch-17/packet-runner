@@ -116,7 +116,11 @@ function render() {
   $('bUnit').style.color = u.color;
   $('fTag').textContent = (card.tag || 'concept').toUpperCase();
   const frontEl = $('fFront');
-  frontEl.innerHTML = card.front;
+  /* .ftext is a flex box, so a bare text node plus inline children get laid out
+     as separate flex items — that is what split sentences mid-phrase. Handing
+     the markup down inside one element gives it a single inline formatting
+     context, so it wraps like normal prose. */
+  frontEl.innerHTML = '<span class="fwrap">' + card.front + '</span>';
   const flen = card.front.replace(/<[^>]+>/g, '').length;
   frontEl.style.fontSize = flen > 90 ? 'clamp(14px,3.1vw,18px)' : flen > 55 ? 'clamp(16px,3.4vw,20px)' : '';
   const backEl = $('fBack');

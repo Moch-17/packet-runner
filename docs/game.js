@@ -383,7 +383,9 @@ function showScreen(name) {
   if (name === 'over') dom.over.classList.remove('hidden');
   if (name === 'notes') dom.notes.classList.remove('hidden');
 }
-function hideAllScreens() { [dom.menu, dom.pause, dom.over, dom.notes].forEach(s => s.classList.add('hidden')); }
+function hideAllScreens() {
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+}
 
 /* ---------------- pre-run focus picker ---------------- */
 const LS_FOCUS = 'pr_focus_v1';
@@ -504,8 +506,6 @@ function startRun() {
   dom.flash.style.opacity = '0';
   hideAllScreens(); hideQuestion(); hideToast();
   dom.hud.classList.remove('hidden');
-  dom.touch.classList.toggle('on', isTouch);
-  dom.touch.classList.remove('answers');
   document.body.classList.add('in-run');
   renderHearts(); updateHUD(true);
   // instant action: mouthful of bits in the middle lane, then the first gate
@@ -521,9 +521,9 @@ function startRun() {
 
 function pauseRun() {
   if (G.state !== 'playing') return;
+  if (holdState) cancelHold();
   G.state = 'paused';
   showScreen('pause');
-  dom.touch.classList.remove('on');
   const line = $('pauseProgress');
   if (line) {
     const left = Math.max(0, G.targetCount - G.clearedCount);
@@ -536,7 +536,6 @@ function resumeRun() {
   if (G.state !== 'paused') return;
   G.state = 'playing';
   hideAllScreens();
-  dom.touch.classList.toggle('on', isTouch);
   AudioSys.resume();
 }
 function quitRun() {
@@ -547,7 +546,6 @@ function quitRun() {
   hideAllScreens();
   hideQuestion(); hideToast();
   dom.hud.classList.add('hidden');
-  dom.touch.classList.remove('on');
   renderLeaderboard(dom.lbList, dom.lbSub, 5, -1);
   showScreen('menu');
 }
@@ -560,7 +558,6 @@ function endRun(cleared) {
   G.flash = 1; G.flashColor = '34,211,238';
   burst(cx, playerY, 40, ['#22d3ee', '#a78bfa', '#a3e635', '#ffffff'], 420, 1.0);
   hideQuestion(); hideToast();
-  dom.touch.classList.remove('on');
   showGameOver();
 }
 
@@ -706,14 +703,103 @@ function showQuestion(gate) {
     const b = document.createElement('button');
     b.className = 'opt';
     b.type = 'button';
-    b.innerHTML = `<span class="okey">${i + 1}<i>${isTouch ? 'TAP' : 'KEY'}</i></span><span class="otext">${escapeHtml(txt)}</span>`;
-    b.addEventListener('pointerdown', ev => { ev.preventDefault(); chooseAnswer(i); });
+    b.innerHTML = `<span class="okey">${i + 1}<i>${isTouch ? 'HOLD' : 'KEY'}</i></span><span class="otext">${escapeHtml(txt)}</span>`;
+    bindAnswerPress(b, i);
     dom.deck.appendChild(b);
   });
-  dom.touch.classList.add('answers');
   if (dom.qconfirm) dom.qconfirm.classList.remove('on');
   G.tsTarget = 0.1;
   AudioSys.gate();
+}
+
+/* ------------------------------------------------------------------
+   Answer buttons — press-and-hold on a touchscreen.
+   A swipe that starts on the road can end up drifting across a choice,
+   and a single-frame touch must never commit an answer. On touch the
+   button only commits after a deliberate ~1s hold (with a filling ring so
+   the state is never ambiguous); on mouse and keyboard it answers at once.
+   ------------------------------------------------------------------ */
+const HOLD_MS = 1000;
+let holdState = null;
+
+function clearHoldVisual(btn) {
+  if (!btn) return;
+  btn.classList.remove('holding');
+  btn.style.removeProperty('--hold');
+  const fill = btn.querySelector('.ohold');
+  if (fill) fill.remove();
+}
+
+function cancelHold(btn) {
+  if (!holdState) return;
+  clearTimeout(holdState.timer);
+  clearHoldVisual(holdState.btn);
+  const was = holdState;
+  holdState = null;
+  if (was.onCancel) was.onCancel();
+}
+
+function bindAnswerPress(btn, idx) {
+  btn.addEventListener('pointerdown', ev => {
+    /* G.asked is the live question — only bail out once it is resolved */
+    if (G.state !== 'playing' || !G.asked || G.asked.resolved) return;
+    ev.preventDefault();
+
+    /* mouse / trackpad: a click is already a deliberate act */
+    if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') {
+      chooseAnswer(idx);
+      return;
+    }
+
+    if (holdState) cancelHold(btn);
+    const fill = document.createElement('span');
+    fill.className = 'ohold';
+    fill.setAttribute('aria-hidden', 'true');
+    btn.appendChild(fill);
+    btn.classList.add('holding');
+    btn.style.setProperty('--hold', '0');
+
+    /* the ring fills for HOLD_MS; the answer only commits at the end */
+    const start = performance.now();
+    const id = btn;
+    let raf = 0;
+    let done = false;
+    const step = now => {
+      if (done || !holdState || holdState.btn !== id) return;
+      const pct = Math.min(1, (now - start) / HOLD_MS);
+      id.style.setProperty('--hold', String(pct));
+      if (pct < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+
+    const timer = setTimeout(() => {
+      if (!holdState || holdState.btn !== id) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      clearHoldVisual(id);
+      holdState = null;
+      try { if (navigator.vibrate) navigator.vibrate(14); } catch (err) {}
+      chooseAnswer(idx);
+    }, HOLD_MS);
+
+    holdState = {
+      btn: id, timer, idx,
+      onCancel: () => { done = true; cancelAnimationFrame(raf); }
+    };
+
+    /* a lift, a slide-off or an interrupted touch aborts the hold */
+    const abort = () => {
+      if (holdState && holdState.btn === id) cancelHold();
+    };
+    btn.addEventListener('pointerup', abort, { once: true });
+    btn.addEventListener('pointerleave', abort, { once: true });
+    btn.addEventListener('pointercancel', abort, { once: true });
+  });
+
+  /* keyboard still works, and a mouse click is unaffected */
+  btn.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); chooseAnswer(idx); }
+  });
 }
 
 function updateConfirmMeter() {
@@ -731,7 +817,7 @@ function updateConfirmMeter() {
   if (!moved) {
     box.classList.remove('hot');
     fill.style.transform = 'scaleX(0)';
-    label.textContent = 'STEER INTO A PORTAL · OR PRESS 1/2/3 · OR TAP';
+    label.textContent = isTouch ? 'STEER INTO A PORTAL · OR HOLD AN ANSWER' : 'STEER INTO A PORTAL · OR PRESS 1/2/3 · OR CLICK';
     return;
   }
   fill.style.transform = 'scaleX(' + clamp(t / 1.1, 0, 1).toFixed(3) + ')';
@@ -740,12 +826,13 @@ function updateConfirmMeter() {
 }
 
 function hideQuestion() {
+  /* a pending hold must never survive the card going away */
+  if (holdState) cancelHold();
   G.asked = null;
   if (dom.qconfirm) dom.qconfirm.classList.remove('on');
   dom.qcard.classList.remove('on');
   dom.deck.className = '';
   dom.deck.innerHTML = '';
-  dom.touch.classList.remove('answers');
   G.tsTarget = 1;
 }
 
@@ -1774,7 +1861,7 @@ document.addEventListener('keydown', e => {
   }
   if (G.state === 'paused') {
     if (k === 'p' || k === 'escape' || k === 'enter') resumeRun();
-    if (k === 'q') quitRun();
+    if (k === 'q') { if (G.state === 'paused') G.state = 'playing'; endRun(false); }
     return;
   }
   if (G.state !== 'playing') return;
@@ -1845,8 +1932,7 @@ function bindHold(el, onDown, onUp) {
   el.addEventListener('pointercancel', up);
 }
 /* lane steering is swipe / tap on the canvas — no on-screen arrows */
-bindHold($('tBoost'), () => { G.boost = true; $('tBoost').classList.add('on'); }, () => { G.boost = false; $('tBoost').classList.remove('on'); });
-bindHold($('tBrake'), () => { G.brake = true; $('tBrake').classList.add('on'); }, () => { G.brake = false; $('tBrake').classList.remove('on'); });
+/* boost / brake are swipe-up / swipe-down on the canvas (or W / S) */
 
 /* ---------------- buttons ---------------- */
 $('btnStart').addEventListener('click', () => { openRunPicker(); });
@@ -1854,11 +1940,15 @@ if ($('rpCancel')) $('rpCancel').addEventListener('click', () => { AudioSys.clic
 $('btnPause').addEventListener('click', () => { AudioSys.init(); AudioSys.click(); pauseRun(); });
 $('btnResume').addEventListener('click', () => { AudioSys.click(); resumeRun(); });
 if ($('btnPauseNotes')) $('btnPauseNotes').addEventListener('click', () => { openNotes('pause'); });
-$('btnQuit').addEventListener('click', () => { AudioSys.click(); quitRun(); });
+$('btnQuit').addEventListener('click', () => {
+  AudioSys.click();
+  if (G.state === 'paused') { G.state = 'playing'; }
+  endRun(false);            /* progress screen + missed list, never silent */
+});
 /* the HUD exit button opens the pause card so the remaining count and the
    EXIT ANYWAY choice are both visible before anything is abandoned */
 $('btnExit').addEventListener('click', () => { AudioSys.init(); AudioSys.click(); pauseRun(); });
-$('btnRestart').addEventListener('click', () => { AudioSys.click(); closeRunPicker(false); startRun(); });
+$('btnRestart').addEventListener('click', () => { AudioSys.click(); hideAllScreens(); openRunPicker(); });
 $('btnMenu').addEventListener('click', () => { AudioSys.click(); quitRun(); });
 $('btnSaveScore').addEventListener('click', () => { AudioSys.init(); commitScore(false); });
 $('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.target.blur(); commitScore(false); } });
@@ -1882,54 +1972,8 @@ function syncSoundButtons() {
 }
 
 /* ---------------- notes ---------------- */
-const NOTES = [
-  { id: 'WE1', label: 'CPE 411 · U1', title: 'Web Engineering Foundations', items: [
-    ['Web engineering', 'Systematic development, deployment and maintenance of high-quality web applications — planned methods, not one-off page building (Kappel 2006; Pressman & Lowe 2009).'],
-    ['vs conventional software', '<b>Users</b> many, unknown, many devices · <b>Change</b> constant; rarely a “final” version · <b>Architecture</b> client–server (browser, web server, database, network) · <b>Quality</b> usability, speed under load, security, 24/7 · <b>Delivery</b> deploy once, users open a URL.'],
-    ['Six categories', 'Informational (read-only) · Interactive (input changes the view) · Transactional (changes stored data: buy, pay, book) · Workflow (passes through people/roles) · Collaborative or social (users create content) · Portal (one door, many services). Name the main purpose, then extras.'],
-    ['Characteristics', 'Content-driven (wrong or late content is a defect) · Frequent change · Many users and devices · Immediacy · Security — apps with personal data fall under the Data Privacy Act of 2012 (RA 10173).'],
-    ['Rendering types', '<b>Static</b> ready-made files, same page to everyone · <b>SPA</b> JS in the browser fetches JSON and redraws; slower first load · <b>PWA</b> any type + installable + service-worker offline cache; needs HTTPS · <b>SSR</b> server builds full HTML per request; fast first view, searchable.'],
-    ['Timeline', '1991 CERN static site · 2004–05 Gmail/Ajax partial updates · 2010–13 AngularJS/React make SPA common · 2015 “PWA” coined · 2016+ Next.js makes SSR easier (server-built pages via PHP are older).'],
-    ['Elective 3 baseline', 'Reuse: HTML/CSS/JS pages, forms, logins, CRUD with a database, running it locally. Web engineering adds: process, UX, architecture, quality, operations.']
-  ]},
-  { id: 'WE2', label: 'CPE 411 · U2', title: 'Process Models & Requirements', items: [
-    ['Four precise terms', '<b>Process model</b> = sequence of phases (Waterfall, Incremental, Spiral, Prototyping). <b>Approach/philosophy</b> = Agile (Manifesto values). <b>Framework</b> = Scrum (roles, events, artifacts). <b>Method</b> = Kanban (board, WIP limits, flow).'],
-    ['Classic models', '<b>Waterfall</b> fixed phases, complete system at the end, late change costly · <b>Incremental</b> deliver working pieces · <b>Spiral</b> repeated cycles with a risk check · <b>Prototyping</b> quick early model to clarify unclear requirements.'],
-    ['Waterfall vs Agile', 'Waterfall: fixed sequence, change request, one big delivery, risk appears late, fits stable requirements. Agile: short cycles, change goes to the backlog, working increment each cycle, risk reduced by feedback, fits changing requirements.'],
-    ['Iterative vs incremental', 'Iterative = refine through repeated cycles. Incremental = deliver working features piece by piece. Agile is iterative and incremental.'],
-    ['Scrum roles', 'Product Owner owns and prioritizes the Product Backlog · Scrum Master helps the team follow Scrum and removes blockers · Developers build the usable increment.'],
-    ['Scrum artifacts', 'Product Backlog (full ordered list, owned by PO) · Sprint Backlog (top items for this sprint) · Increment (usable software produced). Not a meeting, not a WIP limit.'],
-    ['Sprint', 'Fixed length, not more than one month; end date does not slip. Unfinished work returns to the Product Backlog. Events in order: Planning → Daily Stand-up → Sprint Review → Retrospective.'],
-    ['Kanban', 'Visualize cards, limit WIP, pull work only when a slot opens, unblock bottlenecks. No time box required, no set review event. "WIP ≤ 2" = at most two items in progress.'],
-    ['Requirements engineering', 'Elicit → Analyze → Document → Validate. Record the <b>problem</b>, the <b>rules</b>, and <b>out of scope</b> (exclusions keep the MVP achievable). Functional needs = what the user can do; quality/constraint needs = rules that must hold.'],
-    ['User stories', '<code>As a [role], I want [action], so that [purpose]</code>. Name a user role, one clear action, a real purpose; no database or framework names; testable in one sprint. A “rooms table” is a technical task, not a story.'],
-    ['Acceptance criteria', 'Given (setup) / When (action) / Then (verifiable result). Must be checkable yes or no — “user-friendly” is not testable.'],
-    ['Product backlog', 'Ordered list of stories with priority (High/Med/Low or Must/Should/Could), each tracing to a stated need. Owned by the Product Owner. Not an unordered set of ideas.']
-  ]},
-  { id: 'H1', label: 'CPE 408 · U1', title: 'HTTP & Server-Side Runtime', items: [
-    ['One exchange, five steps', 'Browser builds the request → it travels to the server → the server-side program processes it → the server returns a response → the browser shows a page, follows a redirect, or shows an error.'],
-    ['Request & response', '<b>Request</b> = method + path (URL) + headers + optional body. <b>Response</b> = status code + headers + optional body. Library example: POST /books/14/reserve with studentNo and pickupDate → 303 See Other, <code>Location: /reservations/7</code>.'],
-    ['Safe & idempotent', 'Safe (only reads): GET, HEAD, OPTIONS. Idempotent: GET, HEAD, OPTIONS, PUT, DELETE. POST is NOT idempotent (two reserves = two reservations). PATCH is not guaranteed idempotent. Every safe method is idempotent, not vice versa.'],
-    ['Status codes', '<b>2xx</b> 200/201/204 · <b>3xx</b> 301/302/303 (preferred after a form POST) · <b>4xx</b> 400/401/403/404/409/415 · <b>5xx</b> 500/503. 401 = no valid login; 403 = understood but refused. 4xx blames the request; 5xx blames the server.'],
-    ['Library situations', 'Book page loads 200 · reservation created 303 + Location · no copy left / already reserved 409 · book 999 404 · program crashed 500 · no matching route → Express default 404.'],
-    ['Headers & negotiation', 'Content-Type = what the body is. Accept = the format the client wants (content negotiation). Location = next URL after a redirect. Cookie/Set-Cookie carry the session.'],
-    ['Runtime & pipeline', 'Runtime listens (Node.js, app.listen) → middleware (req,res,next; parse body, load session, order matters) → router matches method + path → handler does the work and sends exactly one response.'],
-    ['Free stacks', 'PHP, Python (Flask/Django), Node.js (Express), Java (Spring Boot/Javalin), Go (net/http, Gin) — all fully free. Choose by constraints: free, skill, documentation, fit for later work.'],
-    ['Environment config', 'Settings live outside the code: <code>.env</code> holds real values and is never committed; <code>.env.example</code> lists names only and IS committed. Read via <code>process.env.PORT</code>. Same code, different machine.']
-  ]},
-  { id: 'H2', label: 'CPE 408 · U2', title: 'Forms, Security & Templates', items: [
-    ['Three jobs on the server', '<b>Validation</b> accept/reject against a rule (reject a student number that is not 9 digits) · <b>Sanitization</b> clean into one neat format (trim spaces, digits only) · <b>Output escaping</b> encode before HTML so it shows as text. All three are required.'],
-    ['Validation flow', 'Server checks every field every time. A broken rule returns 422 (Unprocessable Content) with an error message and the typed values kept. Browser checks are a convenience that can be skipped.'],
-    ['XSS & escaping', 'XSS = untrusted input runs as script in another user\'s browser. Escape on output: & → &amp;, < → &lt;, > → &gt;, quotes → &quot; / &#39;. Never build HTML by joining user strings: <code>res.render</code>, not <code>res.send(\'<p>\' + text + \'</p>\')</code>.'],
-    ['CSRF', 'A forged request from another page rides the browser\'s session cookie. Defense: random token in the session + same token in a hidden field (<code>_csrf</code>); on POST compare them; mismatch → <b>403 Forbidden</b>. Validating the student number does not stop CSRF.'],
-    ['Post/Redirect/Get', 'After a successful POST answer <b>303 See Other</b> with Location to a GET page, so a refresh repeats the GET, not the POST. Failed checks (422/409) may show the form again.'],
-    ['Check order & outcomes', '<code>checkCsrf → validateReservation → handler</code>. Missing/bad token 403 · broken rule 422 · no copy left 409 · success 303 to the confirmation page.'],
-    ['Multi-step forms', 'Keep form state in the server-side session (<code>req.session.reservation</code>), not hidden fields the client can edit. Validate each step, revalidate the whole set before the final save. Each step still uses PRG.'],
-    ['Flash messages', 'One-time notice in the session: set → redirect → show once → delete. If not deleted, it wrongly appears on a later page.'],
-    ['Uploads', 'Allowlist JPEG (image/jpeg) and PNG only; max 2 MB (larger → 413 or 400). Reject executables and HTML; SVG can contain script. Check extension and file signature (first bytes), not just the reported type. Store under a generated filename in a dedicated folder; never execute uploads.'],
-    ['Templates & layouts', 'Server template = HTML with placeholders; handler → template + data → HTML. EJS: <code><%= %></code> prints escaped (all user data); <code><%- %></code> prints raw, only trusted already-rendered content such as a layout body slot; <code><% %></code> runs code. A layout is the shared header/nav/footer each page fills. Keep rules in the handler.']
-  ]}
-];
+/* NOTES now lives in notes-data.js, generated from the four handouts */
+
 
 let notesFrom = 'menu';
 function openNotes(from) {
@@ -1949,12 +1993,21 @@ function buildNoteTabs(activeId) {
   });
   const n = NOTES.find(x => x.id === activeId) || NOTES[0];
   dom.notesBody.innerHTML = '';
-  n.items.forEach(([t, body]) => {
+  /* count the reading load so the pane can show it and long units get a
+     scroll container instead of overflowing the screen */
+  const secs = n.sections || n.items || [];
+  const stub = document.createElement('div');
+  stub.className = 'notes-count';
+  stub.textContent = secs.length + ' sections · straight from the handout';
+  dom.notesBody.appendChild(stub);
+  secs.forEach(([t, body]) => {
     const d = document.createElement('div');
     d.className = 'note';
-    d.innerHTML = '<i></i><div><b>' + t + '.</b> ' + body + '</div>';
+    d.innerHTML = '<i></i><div><b class="ntitle">' + t + '</b>' + body + '</div>';
+    d.querySelector('i').setAttribute('aria-hidden', 'true');
     dom.notesBody.appendChild(d);
   });
+  n.sections.forEach(() => {});
   dom.notes.querySelector('.notes-title').textContent = n.title;
 }
 $('btnNotes').addEventListener('click', () => openNotes('menu'));
