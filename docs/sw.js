@@ -3,7 +3,7 @@
    Offline-first app shell. Everything the game needs is local,
    so a fully cached install runs with no network at all.
    ============================================================ */
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = 'packet-runner-' + VERSION;
 
 /* Everything required to run with the network switched off. */
