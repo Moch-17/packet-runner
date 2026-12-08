@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#05070f" />
-<meta name="description" content="Packet Runner — an endless neon runner that reviews CPE 411 Web Engineering and CPE 408 HTTP/forms concepts from the Unit 1–2 handouts." />
+<meta name="description" content="Packet Runner — a neon review runner for CPE 411 Web Engineering and CPE 408 HTTP/forms. Clear every question in the chosen set to reach the finish line." />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Packet Runner" />
@@ -351,12 +351,17 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
 .pause-sub{font:500 11.5px/1.5 var(--sans); color:var(--muted); margin:8px 0 14px}
 .pause-btns{display:grid; gap:8px}
 .pause-btns .row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.pause-line{margin:0 0 12px; font:800 10px/1 var(--mono); letter-spacing:.16em; color:#a3e635}
+.pause-warn{margin:8px 0 0; font:500 10px/1.4 var(--mono); letter-spacing:.06em; color:#7c8fb0}
 
 /* study deck */.studybtn{margin-top:0; position:relative; display:inline-flex!important; align-items:center; justify-content:center; gap:8px}
 .focuspill{display:inline-block; margin-bottom:5px; padding:3px 7px; border-radius:5px;
   font:800 7.5px/1 var(--mono); letter-spacing:.14em; color:#8fe9fb;
   background:rgba(9,26,44,.86); border:1px solid rgba(34,211,238,.34); white-space:nowrap}
 @media (max-width:640px){ .focuspill{font-size:6.5px; padding:2px 5px; letter-spacing:.1em} }
+/* finish-line progress: turns lime as the set fills up */
+.progpill{color:#a3e635; border-color:rgba(163,230,53,.42); background:rgba(9,26,20,.86); margin-left:4px}
+.progpill.done{color:#04141c; background:var(--lime); border-color:var(--lime)}
 .installbtn{position:relative}
 .installbtn svg{width:16px;height:16px}
 .installbtn.hidden{display:none!important}
@@ -683,6 +688,7 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
   <header id="hud" class="hidden">
     <div class="hud-left">
       <div class="focuspill" id="focusPill" title="Current review focus">MIXED</div>
+      <div class="focuspill progpill" id="progPill" title="Questions cleared toward the finish line">0 / 0 CLEARED</div>
       <div class="stamwrap">
         <div class="stamhead"><span>STAMINA</span><b id="staminaTxt">100%</b></div>
         <div class="stambar" id="staminaBar" aria-label="Packet stamina">
@@ -747,7 +753,7 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
       <div class="brand" id="brandHead">
         <div class="kicker">CPE 411 · CPE 408 <b>REVIEW ARCADE</b></div>
         <h1 class="title"><span class="l1">PACKET</span><span class="l2">RUNNER</span></h1>
-        <p class="tagline">Sprint the request pipeline. <em>Dodge the errors.</em> Steer into the correct answer gate.<br><span class="endless-note">∞ Endless run — it never ends unless you exit.</span></p>
+        <p class="tagline">Sprint the request pipeline. <em>Dodge the errors.</em> Steer into the correct answer gate.<br><span class="endless-note">◎ Finish line — clear every item in the set to complete the reviewer.</span></p>
         <div class="pills">
           <span class="pill c">WEB ENGINEERING U1–U2</span>
           <span class="pill a">HTTP &amp; FORMS U1–U2</span>
@@ -811,7 +817,7 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
         <div class="hrow"><div class="hicon">⏱</div><div class="htxt"><b>The clock matches the text.</b> Short one-liners get about 9 seconds; long scenario prompts and answers get up to 21. Read first — you are never rushed on a wall of text.</div></div>
         <div class="hrow"><div class="hicon">▤</div><div class="htxt"><b>STUDY DECK</b> (menu or pause) flips through all 200 flash cards — <b>50 per unit</b> for both courses. Filter to <b>Web Engineering</b>, <b>Elective 4</b>, or mix them, and mark what you already know.</div></div>
         <div class="hrow"><div class="hicon">◆</div><div class="htxt">Grab <b>data bits</b> for score. Red <b>error blocks</b> (404, 500, 403…) and wrong answers drain your <b>stamina</b>. Stamina recharges over time and when you clear gates — it never ends your run.</div></div>
-        <div class="hrow"><div class="hicon">∞</div><div class="htxt">The run is <b>endless</b>. Leave whenever you like with the <b>exit</b> button (top right, or <b>H</b>) — your score is logged to the local board.</div></div>
+        <div class="hrow"><div class="hicon">◎</div><div class="htxt"><b>Finish line:</b> answer <b>every</b> question in your chosen set correctly and the run completes. Missed items come back until you clear them. Leave any time with <b>EXIT ANYWAY</b> (pause screen, or <b>H</b>) — your score is still logged.</div></div>
       </div>
 
       <div class="panel musicpanel hidden" id="musicPanel">
@@ -851,13 +857,15 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
   <section class="screen hidden" id="pause">
     <div class="panel pause-shell">
       <h2 class="pause-title">PAUSED</h2>
-      <p class="pause-sub">The run is endless — nothing here can kill it. Take a breath, look something up, then jump back in.</p>
+      <p class="pause-sub" id="pauseSub">Clear every question in the set to reach the finish line. Take a breath, look something up, then jump back in.</p>
+      <div class="pause-line" id="pauseProgress">0 / 0 CLEARED</div>
       <div class="pause-btns">
         <button class="btn primary big" id="btnResume">RESUME <kbd>P</kbd></button>
         <div class="row">
           <button class="btn ghost" id="btnPauseStudy">STUDY DECK</button>
-          <button class="btn ghost" id="btnQuit">FINISH &amp; EXIT</button>
+          <button class="btn ghost" id="btnQuit">EXIT ANYWAY</button>
         </div>
+        <p class="pause-warn" id="pauseWarn">Leaving now logs the score but skips the finish line.</p>
       </div>
     </div>
   </section>
@@ -885,7 +893,7 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
           <button class="btn primary big" id="btnRestart">RUN AGAIN <kbd>R</kbd></button>
           <button class="btn ghost big" id="btnMenu">MENU</button>
         </div>
-        <p class="over-note">You exited this run on purpose. Your score is on the board below.</p>
+        <p class="over-note" id="overNote">You exited this run on purpose. Your score is on the board below.</p>
       </div>
       <div class="panel recap" id="recapPanel"></div>
       <div class="overstudy">

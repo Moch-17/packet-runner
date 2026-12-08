@@ -28,10 +28,13 @@ that focus appear, and your last choice is remembered (`pr_focus_v1`). Press
 | Finish & exit (ends run, logs score) | `H` | exit icon in the HUD |
 | Run again from the summary | `R` | RUN AGAIN button |
 
-## Rules — endless mode
+## Rules — finish-line mode
 
-- The run **never ends on its own**. There is no life count, no fail screen, no timeout
-  death. You keep going until *you* decide to exit.
+- The run **ends when you clear the set**: every question in the chosen focus must be
+  answered correctly. There is no life count and no fail screen. Wrong answers
+  go back into the deck and must be cleared before the run can finish.
+- **EXIT ANYWAY** is always available (pause screen, exit icon, or `H`) — it logs
+  the score and shows how many items were still open.
 - **Stamina** (top-left) powers your multiplier. Error blocks drain ~11%, wrong
   answers and timeouts drain ~18%, and clearing a gate gives back 8%. It recharges
   slowly on its own, so you can always keep playing — but low stamina means a leaner
@@ -98,7 +101,7 @@ internet at all** (the game, 90 questions, 200 cards, icons and styles are all c
   Share → Add to Home Screen steps, because iOS does not expose an install prompt.
 - The service worker (`sw.js`) precaches the entire app shell on first load and
   serves cache-first afterwards, so a flaky campus connection never breaks a run.
-- Updating a deploy bumps the cache name (`packet-runner-v6`), so returning visitors
+- Updating a deploy bumps the cache name (`packet-runner-v4`), so returning visitors
   get the new build instead of a stale one.
 
 ## Background music (optional, local-only)
@@ -155,35 +158,21 @@ screens.
   its option text inside the frame, so you can read and steer without glancing away.
 - Responsive across portrait phone, landscape phone, tablet, and desktop
 
-## Deploying from this repo
-
-The whole site lives in **`docs/`** — plain static files, no build step.
-
-**Vercel:** the repo is linked to a Vercel project. Set **Root Directory = `docs`**
-(Project → Settings → General → Root Directory), framework preset **Other / no
-framework**, no build command. Every push to `main` then deploys automatically.
-
-**GitHub Pages:** Settings → Pages → Source: *Deploy from a branch*, branch `main`,
-folder **`/docs`**. The site then lives at `https://moch-17.github.io/packet-runner/`.
-
-**Locally:** open `docs/index.html` directly — everything works from `file://` except
-the service worker, because browsers only allow offline caching on HTTPS or localhost.
-
 ## Files
 
 ```
-docs/
-  index.html            layout, styles, screens
-  questions.js          the 90-item question bank + unit metadata
-  game.js               engine: projection renderer, entities, gates, input, audio, scores
-  study-data.js         200 study-deck cards (50 per unit) for both courses
-  srs.js                SM-2 spaced repetition: scheduling, sprint ordering, streaks
-  study.js              flip-card controller (sprint/full modes, grading, filters, keyboard)
-  icons/                PWA icons (192/512 + maskable) and apple-touch-icon
-  music.js              optional local playlist (IndexedDB, never uploaded)
-  manifest.webmanifest  PWA install metadata
-  sw.js                 offline-first service worker (precaches the whole app shell)
-  vercel.json           headers + clean URLs
+index.html            layout, styles, screens
+questions.js          the 90-item question bank + unit metadata
+game.js               engine: projection renderer, entities, gates, input, audio, scores
+study-data.js         200 study-deck cards (50 per unit) for both courses
+srs.js                SM-2 spaced repetition: scheduling, sprint ordering, streaks
+study.js              flip-card controller (sprint/full modes, grading, filters, keyboard)
+icons/                PWA icons (192/512 + maskable) and apple-touch-icon
+music.js              optional local playlist (IndexedDB, never uploaded)
+manifest.webmanifest  PWA install metadata
+sw.js                 offline-first service worker (precaches the whole app shell)
+vercel.json           deploy config (headers, clean URLs)
+deploy/               ready-to-ship Vercel bundle + instructions
 ```
 
 Optional URL parameter for testing fast rendering: `index.html?speed=400` starts with

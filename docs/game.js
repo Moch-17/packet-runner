@@ -175,6 +175,10 @@ const G = {
   gatesAnswered: 0, correctCount: 0, bits: 0, bitStreak: 0,
   wrongLog: [], asked: null, activeGate: null,
   qPool: [], lastGate: null,
+  /* finish-line: every question in the chosen focus set must be answered
+     correctly. cleared[] holds the indices already nailed; missed[] queues the
+     ones that were wrong and must come back before the run can finish. */
+  cleared: {}, clearedCount: 0, targetCount: 0, missed: [], runCleared: false,
   focus: 'mixed', qTime: QUESTION_TIME,
   shakeT: 0, shakeMag: 0, flash: 0, flashColor: '244,63,94',
   resolveWait: 0,
@@ -203,7 +207,7 @@ const dom = {
   deck: $('deck'), toast: $('toast'), toastTitle: $('toastTitle'), toastText: $('toastText'),
   touch: $('touch'), flash: $('flash'),
   menu: $('menu'), pause: $('pause'), over: $('over'), notes: $('notes'),
-  runPick: $('runPick'), howPanel: $('howPanel'), focusPill: $('focusPill'),
+  runPick: $('runPick'), howPanel: $('howPanel'), focusPill: $('focusPill'), progPill: $('progPill'),
   lbList: $('lbList'), lbSub: $('lbSub'), lbListOver: $('lbListOver'), lbSubOver: $('lbSubOver'),
   finalScore: $('finalScore'), finalBest: $('finalBest'), overKicker: $('overKicker'),
   stAcc: $('stAcc'), stStreak: $('stStreak'), stGates: $('stGates'), stDist: $('stDist'),
@@ -243,6 +247,11 @@ function updateHUD(force) {
   if (force) renderHearts();
   const sp = (G.speed / BASE_SPEED).toFixed(1) + '×';
   if (dom.speed.textContent !== sp) dom.speed.textContent = sp;
+  if (dom.progPill) {
+    const txt = G.clearedCount + ' / ' + G.targetCount + ' CLEARED';
+    if (dom.progPill.textContent !== txt) dom.progPill.textContent = txt;
+    dom.progPill.classList.toggle('done', G.targetCount > 0 && G.clearedCount >= G.targetCount);
+  }
 }
 
 /* ---------------- toast ---------------- */
@@ -276,12 +285,57 @@ function poolIndices() {
   QUESTIONS.forEach((q, i) => { if (units.indexOf(q.u) >= 0) idx.push(i); });
   return idx;
 }
-function refillPool() {
-  G.qPool = shuffle(poolIndices());
-  if (G.lastGate != null) {
-    const at = G.qPool.indexOf(G.lastGate);
-    if (at >= 0) G.qPool.splice(at, 1);
+/* ---------- finish line ----------
+   A run is complete only when every question in the chosen focus set has been
+   answered correctly. `missed` holds the ones that were wrong: they go back
+   into the deck and must be cleared before the run can end. */
+function resetProgress() {
+  G.cleared = {};
+  G.clearedCount = 0;
+  G.missed = [];
+  G.runCleared = false;
+  const pool = poolIndices();
+  G.targetCount = pool.length;
+  G.qPool = shuffle(pool.slice());
+}
+function queueMissed(i) {
+  if (G.missed.indexOf(i) < 0) G.missed.push(i);
+}
+function isRunComplete() {
+  return G.targetCount > 0 && G.clearedCount >= G.targetCount;
+}
+/* next question: any never-seen item first; if only missed items are left,
+   serve those; returns null when every item is cleared (finish line). */
+function nextQuestionIndex() {
+  /* never hand out an item that is already sitting in an unresolved gate, or
+     one that is already cleared for this run */
+  const live = new Set();
+  for (let i = 0; i < G.entities.length; i++) {
+    const e = G.entities[i];
+    if (e.kind === 'gate' && !e.resolved && e.present && e.present.qIndex != null) live.add(e.present.qIndex);
   }
+  const usable = q => !live.has(q) && !G.cleared[q];
+  let idx = null;
+  while (G.qPool.length) {
+    const cand = G.qPool.pop();
+    if (usable(cand)) { idx = cand; break; }
+  }
+  if (idx == null && G.missed.length) {
+    const refill = shuffle(G.missed.filter(usable));
+    G.missed = G.missed.filter(q => !usable(q));
+    if (refill.length) {
+      G.qPool = refill.slice();
+      idx = G.qPool.pop();
+    }
+  }
+  if (idx == null) return null;
+  G.lastGate = idx;
+  return idx;
+}
+function drawQuestion() {
+  const idx = nextQuestionIndex();
+  if (idx == null) return null;
+  return QUESTIONS[idx];
 }
 
 /* ---------- reading-aware timer ----------
@@ -301,12 +355,6 @@ function questionTime(p) {
   const chars = (q.q || '').length + longest + otherTotal * QT_SKIM;
   const secs = QT_BASE + chars * QT_PER_CHAR;
   return Math.round(Math.max(QT_MIN, Math.min(QT_MAX, secs)) * 10) / 10;
-}
-function drawQuestion() {
-  if (!G.qPool.length) refillPool();
-  const idx = G.qPool.pop();
-  G.lastGate = idx;
-  return QUESTIONS[idx];
 }
 function prepareGate(q) {
   const correct = q.o[q.a];
@@ -434,7 +482,8 @@ function startRun() {
   G.spawnAcc = 0; G.nextWaveAt = 380; G.nextGateAt = 900; G.gatesSpawned = 0;
   G.gatesAnswered = 0; G.correctCount = 0; G.bits = 0; G.bitStreak = 0;
   G.wrongLog = []; G.asked = null; G.activeGate = null; G.lastGate = null;
-  G.qPool = []; refillPool();
+  G.clearedRun = false; G.finishAt = 0;
+  resetProgress();
   G.qTime = QUESTION_TIME;
   if (dom.focusPill) {
     const f = FOCUS[G.focus] || FOCUS.mixed;
@@ -469,6 +518,13 @@ function pauseRun() {
   G.state = 'paused';
   showScreen('pause');
   dom.touch.classList.remove('on');
+  const line = $('pauseProgress');
+  if (line) {
+    const left = Math.max(0, G.targetCount - G.clearedCount);
+    line.textContent = G.clearedCount + ' / ' + G.targetCount + ' CLEARED · ' + left + ' TO GO';
+  }
+  const warn = $('pauseWarn');
+  if (warn) warn.style.display = G.clearedCount >= G.targetCount ? 'none' : '';
 }
 function resumeRun() {
   if (G.state !== 'paused') return;
@@ -490,8 +546,9 @@ function quitRun() {
   showScreen('menu');
 }
 
-function endRun() {
+function endRun(cleared) {
   if (G.state !== 'playing' && G.state !== 'paused') return;
+  G.clearedRun = cleared === true;
   AudioSys.over();
   G.shakeT = 0.5; G.shakeMag = 14;
   G.flash = 1; G.flashColor = '34,211,238';
@@ -514,15 +571,43 @@ function showGameOver() {
   dom.stDist.textContent = Math.round(G.dist / 10) + 'm';
   const isBest = s > 0 && s >= bestScore();
   const rank = s >= 12000 ? 'NETWORK ARCHITECT' : s >= 8000 ? 'PIPELINE ENGINEER' : s >= 5000 ? 'ROUTE HANDLER' : s >= 2500 ? 'MIDDLEWARE' : s >= 800 ? 'PACKET CADET' : 'HEADER ROOKIE';
-  dom.overKicker.textContent = isBest ? 'NEW BEST RUN' : 'RUN LOGGED · ' + rank;
-  dom.overKicker.className = 'over-kicker' + (isBest ? ' good' : '');
+  const f = FOCUS[G.focus] || FOCUS.mixed;
+  const setName = G.focus === 'mixed' ? 'ALL FOUR UNITS'
+    : (f.tag || f.label.replace('CPE 411 · ', '').replace('CPE 408 · ', ''));
+  if (G.clearedRun) {
+    dom.overKicker.textContent = '✔ REVIEW COMPLETE · ' + setName;
+  } else {
+    dom.overKicker.textContent = isBest ? 'NEW BEST RUN' : 'RUN LOGGED · ' + rank;
+  }
+  dom.overKicker.className = 'over-kicker' + (isBest || G.clearedRun ? ' good' : '');
   // recap
+  const note = $('overNote');
+  if (note) {
+    note.textContent = G.clearedRun
+      ? 'Finish line crossed — every item in this set answered correctly.'
+      : 'You exited early. Your score is on the board below.';
+  }
   dom.recap.innerHTML = '';
+  /* progress toward the finish line, then what is still missing */
+  const left = Math.max(0, G.targetCount - G.clearedCount);
+  const ph = document.createElement('h3');
+  ph.textContent = G.clearedRun ? 'SET COMPLETE' : 'SET PROGRESS';
+  dom.recap.appendChild(ph);
+  const prog = document.createElement('p');
+  prog.className = 'rc' + (G.clearedRun ? ' perfect' : '');
+  prog.innerHTML = G.clearedRun
+    ? '<b>' + G.clearedCount + ' / ' + G.targetCount + ' cleared.</b>You finished the ' +
+      escapeHtml(setName) + ' reviewer with no item left behind.'
+    : '<b>' + G.clearedCount + ' / ' + G.targetCount + ' cleared · ' + left + ' still open.</b>' +
+      'The finish line needs every item answered correctly — the open ones come back next run.';
+  dom.recap.appendChild(prog);
   const h = document.createElement('h3'); h.textContent = 'MISSED ITEMS'; dom.recap.appendChild(h);
   if (!G.wrongLog.length) {
     const p = document.createElement('p');
     p.className = 'rc perfect';
-    p.innerHTML = G.gatesAnswered ? '<b>Flawless pipeline.</b>Every gate cleared. Push the speed higher.' : '<b>No gates answered.</b>Steer into a glowing gate to answer.';
+    p.innerHTML = (G.gatesAnswered || G.clearedRun)
+      ? '<b>Flawless pipeline.</b>Every gate cleared.'
+      : '<b>No gates answered.</b>Steer into a glowing gate to answer.';
     dom.recap.appendChild(p);
   } else {
     G.wrongLog.slice(-3).forEach(w => {
@@ -692,6 +777,14 @@ function resolveGate(gate, correct, chosen, timeout) {
     G.stamina = clamp(G.stamina + 8, 0, 100);
     renderHearts();
     G.correctCount++; G.streak++; G.bestStreak = Math.max(G.bestStreak, G.streak);
+    /* finish-line progress: this item is permanently cleared for the run */
+    const qi = p.qIndex;
+    if (qi != null && !G.cleared[qi]) {
+      G.cleared[qi] = true;
+      G.clearedCount++;
+      const mi = G.missed.indexOf(qi);
+      if (mi >= 0) G.missed.splice(mi, 1);
+    }
     G.mult = Math.min(8, G.mult + 0.25);
     const pts = Math.round(100 * G.mult);
     G.score += pts;
@@ -706,10 +799,14 @@ function resolveGate(gate, correct, chosen, timeout) {
       burst(cx, playerY - 40, 30, ['#fbbf24', '#fde68a', '#a3e635'], 340, 0.9);
       AudioSys.high();
     }
-    showToast('good', 'GATE CLEARED', p.q.why, 2.4);
+    const left = G.targetCount - G.clearedCount;
+    showToast('good', 'GATE CLEARED', left > 0 ? left + ' to go · ' + p.q.why : p.q.why, 2.4);
     G.resolveWait = 0.72;
   } else {
     G.streak = 0; G.mult = 1;
+    /* wrong answer → the item goes back into the deck; the run cannot finish
+       until it is answered correctly (EXIT ANYWAY is always available) */
+    if (p.qIndex != null) queueMissed(p.qIndex);
     if (G.wrongLog.every(w => w.q !== p.q.q)) {
       G.wrongLog.push({ q: p.q.q, correct: p.correctText, why: p.q.why });
     }
@@ -727,6 +824,16 @@ function resolveGate(gate, correct, chosen, timeout) {
     renderHearts();
   }
   updateHUD();
+  /* finish line — every item in the chosen set is now cleared */
+  if (isRunComplete()) triggerFinish();
+}
+
+/* called once the last question is cleared: a short victory beat, then the
+   finish screen */
+function triggerFinish() {
+  if (G.runCleared) return;
+  G.runCleared = true;
+  G.finishAt = G.time + 1.05;
 }
 
 /* ---------------- entities ---------------- */
@@ -737,8 +844,12 @@ function spawnEntity(kind, lane, z) {
     const codes = ['404', '500', '403', '409', '401', '422', '413'];
     G.entities.push({ kind, lane, z, code: pick(codes), jit: rnd(0, 6.28), spin: rnd(-0.3, 0.3) });
   } else if (kind === 'gate') {
-    const q = drawQuestion();
+    if (isRunComplete()) return false;      // finish line reached — no more gates
+    const idx = nextQuestionIndex();
+    if (idx == null) return false;          // nothing left to ask
+    const q = QUESTIONS[idx];
     const present = prepareGate(q);
+    present.qIndex = idx;
     const qt = questionTime(present);
     G.entities.push({ kind, lane: 1, z, present, asked: false, resolved: false, t: qt, tMax: qt, spin: 0 });
     G.gatesSpawned++;
@@ -868,6 +979,13 @@ function update(dt, rdt) {
 
   if (G.state !== 'playing') { updateParticles(rdt * 0.6); G.shakeT = Math.max(0, G.shakeT - rdt * 2); return; }
 
+  // finish line reached — let the toast land, then close the run
+  if (G.runCleared && G.finishAt && G.time >= G.finishAt) {
+    G.finishAt = 0;
+    endRun(true);
+    return;
+  }
+
   // speed
   const boosting = (G.boost || G.boostPulse > 0) && !G.asked;
   const braking = (G.brake || G.brakePulse > 0) && !G.asked;
@@ -897,7 +1015,7 @@ function update(dt, rdt) {
   if (lvl !== G.staminaLevel) { G.staminaLevel = lvl; renderHearts(); }
   if (G.stamina < 18 && G.time - (G.criticalAt || 0) > 9) {
     G.criticalAt = G.time;
-    showToast('bad', 'PACKET CRITICAL', 'Stamina low — clear gates and grab bits to recharge. The run never ends, but your multiplier suffers.', 2.6);
+    showToast('bad', 'PACKET CRITICAL', 'Stamina low — clear gates and grab bits to recharge. Stamina never ends the run, but your multiplier suffers.', 2.6);
     AudioSys.tone(140, 0.3, 'sawtooth', 0.2, 0, 100);
   }
   renderStaminaBar();
@@ -932,7 +1050,12 @@ function update(dt, rdt) {
       }
       if (e.resolved && e.z < PLAYER_Z - 120) {
         ents.splice(i, 1);
-      } else if (e.z < -200) ents.splice(i, 1);
+      } else if (e.z < -200) {
+        /* a gate that drifted past without ever being asked still has to come
+           back, otherwise its question is lost and the set can never complete */
+        if (!e.resolved && !G.cleared[e.present.qIndex]) queueMissed(e.present.qIndex);
+        ents.splice(i, 1);
+      }
       continue;
     }
 
@@ -1649,7 +1772,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'arrowup' || k === 'w') G.boost = true;
   else if (k === 'arrowdown' || k === 's') G.brake = true;
   else if (k === 'p' || k === 'escape') pauseRun();
-  else if (k === 'h') endRun();
+  else if (k === 'h') pauseRun();
 });
 document.addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
@@ -1717,7 +1840,9 @@ $('btnPause').addEventListener('click', () => { AudioSys.init(); AudioSys.click(
 $('btnResume').addEventListener('click', () => { AudioSys.click(); resumeRun(); });
 if ($('btnPauseNotes')) $('btnPauseNotes').addEventListener('click', () => { openNotes('pause'); });
 $('btnQuit').addEventListener('click', () => { AudioSys.click(); quitRun(); });
-$('btnExit').addEventListener('click', () => { AudioSys.init(); AudioSys.click(); endRun(); });
+/* the HUD exit button opens the pause card so the remaining count and the
+   EXIT ANYWAY choice are both visible before anything is abandoned */
+$('btnExit').addEventListener('click', () => { AudioSys.init(); AudioSys.click(); pauseRun(); });
 $('btnRestart').addEventListener('click', () => { AudioSys.click(); closeRunPicker(false); startRun(); });
 $('btnMenu').addEventListener('click', () => { AudioSys.click(); quitRun(); });
 $('btnSaveScore').addEventListener('click', () => { AudioSys.init(); commitScore(false); });
@@ -1842,6 +1967,8 @@ dom.nameInput.addEventListener('input', () => {
 
 /* expose small debug hook for testing */
 window.__PR = { G, startRun, pauseRun, resumeRun, chooseAnswer, endRun, getScores,
-  openRunPicker, closeRunPicker, pickFocus, questionTime, poolIndices, FOCUS };
+  openRunPicker, closeRunPicker, pickFocus, questionTime, poolIndices, FOCUS,
+  resetProgress, isRunComplete, triggerFinish, view: QUESTIONS,
+  gateFor: i => prepareGate(QUESTIONS[i]) };
 window.__PRMsg = showToast;
 })();
