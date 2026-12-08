@@ -719,7 +719,7 @@ function showQuestion(gate) {
    button only commits after a deliberate ~1s hold (with a filling ring so
    the state is never ambiguous); on mouse and keyboard it answers at once.
    ------------------------------------------------------------------ */
-const HOLD_MS = 1000;
+const HOLD_MS = 500;
 let holdState = null;
 
 function clearHoldVisual(btn) {
