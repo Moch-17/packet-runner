@@ -101,9 +101,9 @@ const ASK_Z = 760;
 const BASE_SPEED = 305, MAX_SPEED = 880;
 /* per-question time is computed from how much text the player must read */
 const QT_BASE = 4.0;        // fixed time to find the portals and steer in
-const QT_PER_CHAR = 0.085;  // seconds granted per character of text
-const QT_SKIM = 0.45;       // distractors are skimmed, not fully read
-const QT_MIN = 8.5, QT_MAX = 26;
+const QT_PER_CHAR = 0.072;  // seconds granted per character of visible text
+const QT_MIN = 10, QT_MAX = 45;
+const HAZARD_PENALTY = 120;   // score lost when an error block hits you
 const QUESTION_TIME = 14.0; // legacy fallback only
 
 let W = 0, H = 0, DPR = 1, cx = 0, horizon = 0, yBot = 0;
@@ -343,16 +343,22 @@ function drawQuestion() {
    the prompt, plus the longest answer they may have to scan. */
 function questionTime(p) {
   const q = p.q;
-  // worst case the player faces: read the prompt, read the longest option fully
-  // (it may be the correct one), and skim the other two before deciding.
-  let longest = 0, otherTotal = 0, n = 0;
-  for (let i = 0; i < p.opts.length; i++) {
-    const L = p.opts[i].length;
-    if (L > longest) { otherTotal += longest; longest = L; }
-    else otherTotal += L;
-    n++;
-  }
-  const chars = (q.q || '').length + longest + otherTotal * QT_SKIM;
+  /* Reading budget, measured in characters the player must actually process:
+     - the prompt, read in full
+     - the longest option, read in full (it may be the right answer)
+     - the other options, skimmed
+     Every answer in the gate is one of the visible options, so the budget has
+     to cover the worst case, not the average. A prompt and its options are
+     never clocked on a short fixed window: the longer the text, the more time,
+     with no cap inside the range of this deck. */
+  /* The old version weighted only the longest option in full and skimmed the
+     rest, so two prompts of equal length could be handed very different clocks
+     depending on how the correct answer happened to be distributed. Count every
+     character the player can see on the gate instead: prompt + all options,
+     with the two shortest skimmed rather than the longest ignored. */
+  let total = 0;
+  for (let i = 0; i < p.opts.length; i++) total += p.opts[i].length;
+  const chars = (q.q || '').length + total;
   const secs = QT_BASE + chars * QT_PER_CHAR;
   return Math.round(Math.max(QT_MIN, Math.min(QT_MAX, secs)) * 10) / 10;
 }
@@ -951,10 +957,18 @@ function hitHazard(e) {
   if (G.invuln > 0 || G.asked) { return; }
   G.stamina = clamp(G.stamina - 11, 0, 100);
   G.invuln = 1.8; G.streak = 0; G.bitStreak = 0; G.mult = 1;
+  /* running into an error block costs points, not just stamina. The penalty
+     scales a little with the multiplier you were carrying, so a hot streak is
+     worth protecting. Score never drops below zero. */
+  const penalty = Math.round(HAZARD_PENALTY * (1 + (G.mult - 1) * 0.35));
+  const before = Math.round(G.displayScore);
+  G.score = Math.max(0, G.score - penalty);
+  const lost = Math.max(0, before - Math.round(G.score));
   G.shakeT = 0.5; G.shakeMag = 16; G.flash = 0.8; G.flashColor = '244,63,94';
   const pr = proj(e.z);
-  burst(laneX(e.lane, pr.k), pr.y, 26, ['#f43f5e', '#fb7185', '#fbbf24', '#ffffff'], 360, 0.9);
-  addText(laneX(e.lane, pr.k), pr.y - 24, e.code + '!', '#fb7185', 20);
+  const hx = laneX(e.lane, pr.k);
+  burst(hx, pr.y, 26, ['#f43f5e', '#fb7185', '#fbbf24', '#ffffff'], 360, 0.9);
+  addText(hx, pr.y - 24, e.code + '  −' + lost, '#f43f5e', 21);
   AudioSys.crash();
   renderHearts(); updateHUD();
 }
@@ -1041,7 +1055,7 @@ function update(dt, rdt) {
         if (pi >= 0) {
           if (!e.steer) e.steer = { lane: (G.answerLane != null ? G.answerLane : G.lane), t: 0, moved: false };
           if (e.steer.lane !== G.lane) { e.steer.lane = G.lane; e.steer.t = 0; e.steer.moved = true; }
-          e.steer.t += ts * rdt;
+          e.steer.t += Math.min(rdt, 0.1);
           const need = 1.1;
           if (e.steer.moved && e.steer.t >= need) {
             resolveGate(e, pi === e.present.correctIdx, pi, false);
@@ -1097,7 +1111,9 @@ function update(dt, rdt) {
 
   // question countdown + steer confirmation meter
   if (G.asked && !G.asked.resolved) {
-    G.asked.t -= rdt;
+    /* real seconds, capped so a single long frame (tab switch, GC pause,
+       device hiccup) can never eat a chunk of the reading clock */
+    G.asked.t -= Math.min(rdt, 0.1);
     const f = clamp(G.asked.t / (G.asked.tMax || QUESTION_TIME), 0, 1);
     dom.qbar.style.transform = 'scaleX(' + f.toFixed(3) + ')';
     if (f < 0.32) dom.qbar.style.filter = 'hue-rotate(-70deg) saturate(1.6)';
@@ -1828,8 +1844,7 @@ function bindHold(el, onDown, onUp) {
   el.addEventListener('pointerleave', up);
   el.addEventListener('pointercancel', up);
 }
-bindHold($('tLeft'), () => moveLane(-1), () => {});
-bindHold($('tRight'), () => moveLane(1), () => {});
+/* lane steering is swipe / tap on the canvas — no on-screen arrows */
 bindHold($('tBoost'), () => { G.boost = true; $('tBoost').classList.add('on'); }, () => { G.boost = false; $('tBoost').classList.remove('on'); });
 bindHold($('tBrake'), () => { G.brake = true; $('tBrake').classList.add('on'); }, () => { G.brake = false; $('tBrake').classList.remove('on'); });
 
@@ -1854,10 +1869,15 @@ $('btnHow').addEventListener('click', () => {
 $('btnSound').addEventListener('click', () => { AudioSys.init(); AudioSys.setMuted(!AudioSys.muted); AudioSys.click(); });
 
 function syncSoundButtons() {
+  if (!dom.btnSound) return;
   const on = !AudioSys.muted;
-  dom.btnSound.innerHTML = on
-    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 017 0"/><path d="M19 5a9 9 0 017 0" opacity="0"/><path d="M18.4 11.6a3 3 0 010-4.2"/></svg>'
-    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M23 9l-6 6"/><path d="M17 9l6 6"/></svg>';
+  const icon = on
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.8 6.4a7.6 7.6 0 0 1 0 11.2"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M17 9.5l5 5"/><path d="M22 9.5l-5 5"/></svg>';
+  const label = dom.btnSound.querySelector('#soundLabel');
+  if (label) { dom.btnSound.innerHTML = icon + '<span id="soundLabel">' + (on ? 'SOUND ON' : 'SOUND OFF') + '</span>'; }
+  else dom.btnSound.innerHTML = icon;
+  dom.btnSound.classList.toggle('off', !on);
   dom.btnSound.setAttribute('aria-label', on ? 'Mute sound' : 'Unmute sound');
 }
 

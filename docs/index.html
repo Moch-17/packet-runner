@@ -172,7 +172,7 @@ canvas#game{position:absolute; inset:0; width:100%; height:100%; display:block; 
 #toast.info b{color:var(--cyan)}
 
 /* touch controls ------------------------------------------------ */
-#touch{position:absolute; z-index:9; inset:auto 0 0 0; display:none; justify-content:space-between;
+#touch{position:absolute; z-index:9; inset:auto 0 0 0; display:none; justify-content:center;
   padding:0 10px max(12px, env(safe-area-inset-bottom)); pointer-events:none}
 #touch.on{display:flex}
 .tbtn{pointer-events:auto; width:62px; height:62px; border-radius:18px; display:grid; place-items:center;
@@ -280,7 +280,7 @@ canvas#game{position:absolute; inset:0; width:100%; height:100%; display:block; 
 .btn.ghost kbd{background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.14)}
 
 .cta{display:flex; flex-direction:column; gap:9px}
-.cta-row{display:grid; grid-template-columns:1fr 1fr auto; gap:8px}
+.cta-row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
 
 .quickgrid{display:grid; grid-template-columns:repeat(3,1fr); gap:7px}
 .qg{border:1px solid rgba(120,190,255,.14); border-radius:11px; background:rgba(10,20,40,.55);
@@ -353,6 +353,9 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
 .pause-btns .row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
 .pause-line{margin:0 0 12px; font:800 10px/1 var(--mono); letter-spacing:.16em; color:#a3e635}
 .pause-warn{margin:8px 0 0; font:500 10px/1.4 var(--mono); letter-spacing:.06em; color:#7c8fb0}
+.soundrow{width:100%; font-size:10px; letter-spacing:.14em; min-height:42px}
+.soundrow svg{width:16px; height:16px}
+.soundrow.off{color:#7c8fb0; border-color:rgba(124,143,176,.3)}
 
 /* study deck */.studybtn{margin-top:0; position:relative; display:inline-flex!important; align-items:center; justify-content:center; gap:8px}
 .focuspill{display:inline-block; margin-bottom:5px; padding:3px 7px; border-radius:5px;
@@ -537,12 +540,15 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
 .ftag.good{color:var(--lime); border-color:rgba(163,230,53,.35)}
 .ftext{font:800 clamp(17px,3.7vw,23px)/1.32 var(--sans); color:#fff; flex:1; display:flex; align-items:center; justify-content:center; text-align:center; text-wrap:balance; padding:4px 2px}
 .fbacktext{font:500 clamp(13.5px,3.05vw,15.5px)/1.66 var(--sans); color:#e8f2ff; overflow-y:auto; text-wrap:pretty; text-align:left; flex:1; display:flex; flex-direction:column; justify-content:center}
-.fbacktext > .fbwrap{display:block}
-.fbacktext code{display:inline; white-space:normal; word-break:break-word; -webkit-box-decoration-break:clone; box-decoration-break:clone}
+.fbacktext > .fbwrap{display:block; width:100%; word-break:normal; overflow-wrap:break-word; hyphens:none; text-align:left}
+.fbacktext{word-break:normal; overflow-wrap:break-word; hyphens:none}
+.ftext{word-break:normal; overflow-wrap:break-word}
+.fbacktext code{display:inline; white-space:normal; word-break:normal; overflow-wrap:anywhere;
+  -webkit-box-decoration-break:clone; box-decoration-break:clone}
 .fbacktext br{display:block; content:''; margin-bottom:5px}
 .fbacktext.long{font-size:clamp(12px,2.7vw,13.5px); line-height:1.55}
 .fbacktext b{color:#fff}
-.fbacktext code{font:700 11.5px/1.5 var(--mono); background:rgba(34,211,238,.12); border:1px solid rgba(34,211,238,.22); color:#a5f3fc; padding:1px 4px; border-radius:4px; white-space:nowrap}
+.fbacktext code{font:700 11.5px/1.5 var(--mono); background:rgba(34,211,238,.12); border:1px solid rgba(34,211,238,.22); color:#a5f3fc; padding:1px 4px; border-radius:4px}
 .fbacktext .src{display:inline-block; margin-top:6px; font:500 10px/1.4 var(--mono); color:var(--dim)}
 .fbacktext .ex{color:#9fb4d8; font-style:italic}
 .fbacktext .warn{color:#fda4af; font-weight:700}
@@ -789,10 +795,8 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
   <div id="toast" class="info"><b id="toastTitle">READY</b><span id="toastText"></span></div>
 
   <!-- ============ TOUCH CONTROLS ============ -->
+  <!-- steering is swipe / tap the canvas; only the speed controls stay on screen -->
   <div id="touch">
-    <button class="tbtn" id="tLeft" aria-label="Move left">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
-    </button>
     <div class="tspd">
       <button class="tbtn" id="tBoost" aria-label="Boost">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>
@@ -801,9 +805,6 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>
       </button>
     </div>
-    <button class="tbtn" id="tRight" aria-label="Move right">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
-    </button>
   </div>
 
   <!-- ================= MENU ================= -->
@@ -818,12 +819,6 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
           <span class="pill a">HTTP &amp; FORMS U1–U2</span>
           <span class="pill l">90 REVIEW ITEMS</span>
         </div>
-      </div>
-
-      <div class="quickgrid">
-        <div class="qg"><div class="qg-top"><span class="qg-key">◀ ▶</span><span class="qg-kbd">A / D</span></div><div class="qg-lab">SWITCH LANES</div></div>
-        <div class="qg"><div class="qg-top"><span class="qg-key">▲</span><span class="qg-kbd">W</span></div><div class="qg-lab">BOOST · MORE SCORE</div></div>
-        <div class="qg"><div class="qg-top"><span class="qg-key">1 2 3</span><span class="qg-kbd">TAP</span></div><div class="qg-lab">ANSWER GATES</div></div>
       </div>
 
       <div class="cta">
@@ -842,7 +837,6 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
         <div class="cta-row">
           <button class="btn ghost" id="btnHow">HOW TO PLAY</button>
           <button class="btn ghost" id="btnNotes">UNIT NOTES</button>
-          <button class="btn ghost iconbtn2" id="btnSound" aria-label="Toggle sound"></button>
         </div>
         <button class="btn ghost studybtn" id="btnStudy">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="13" rx="2.2"/><path d="M7.5 3.5h10A2.5 2.5 0 0 1 20 6v10"/></svg>
@@ -909,7 +903,7 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
         <ol class="lb" id="lbList"></ol>
       </div>
     </div>
-    <div class="menu-foot">built from the Unit 1–2 handouts · bulsu meneses campus</div>
+    <div class="menu-foot">ItsFixMoch</div>
   </section>
 
   <!-- ================= PAUSE ================= -->
@@ -924,6 +918,10 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
           <button class="btn ghost" id="btnPauseStudy">STUDY DECK</button>
           <button class="btn ghost" id="btnQuit">EXIT ANYWAY</button>
         </div>
+        <button class="btn ghost soundrow" id="btnSound" aria-label="Toggle sound">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.8 6.4a7.6 7.6 0 0 1 0 11.2"/></svg>
+          <span id="soundLabel">SOUND ON</span>
+        </button>
         <p class="pause-warn" id="pauseWarn">Leaving now logs the score but skips the finish line.</p>
       </div>
     </div>
