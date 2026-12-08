@@ -403,13 +403,14 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
 .streakline b{color:var(--lime); font-weight:800}
 
 .grades{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:-2px}
-.gradebtn{cursor:pointer; border-radius:10px; padding:8px 4px 7px; display:grid; gap:2px; justify-items:center;
+.gradebtn{cursor:pointer; border-radius:12px; padding:11px 5px 10px; display:grid; gap:3px; justify-items:center;
+  min-height:60px; align-content:center;
   border:1px solid var(--line); background:rgba(10,20,38,.9); color:#cfe0f6; transition:.12s; font-family:inherit}
 .gradebtn:hover{transform:translateY(-1px)}
 .gradebtn:active{transform:scale(.97)}
-.gradebtn b{font:800 13px/1 var(--mono); opacity:.8}
-.gradebtn span{font:800 8.5px/1 var(--mono); letter-spacing:.14em}
-.gradebtn i{font:500 8px/1 var(--mono); font-style:normal; color:#5d7296}
+.gradebtn b{font:800 16px/1 var(--mono); opacity:.85}
+.gradebtn span{font:800 10px/1 var(--mono); letter-spacing:.12em}
+.gradebtn i{font:600 9.5px/1 var(--mono); font-style:normal; color:#7d92b8}
 .gradebtn.g1{border-color:rgba(244,63,94,.42); color:#fda4af}
 .gradebtn.g1:hover{background:rgba(120,20,44,.62); border-color:#f43f5e}
 .gradebtn.g2{border-color:rgba(251,191,36,.38); color:#fcd34d}
@@ -437,8 +438,11 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
   .studybar{gap:6px}
   .cardstage{gap:6px}
   /* on a phone the card grows with its content instead of reserving 38vh */
-  .studywrap .flipcard{min-height:0!important; height:auto!important}
-  .flipcard .flipface{position:relative!important; height:auto}
+  /* the card may grow a little with its text, but it is capped so the grade
+     row underneath always stays on screen — long answers scroll inside the face */
+  .studywrap .flipcard{min-height:0!important; height:auto!important; max-height:38vh; overflow:hidden}
+  .flipcard .flipface{position:relative!important; height:auto; max-height:38vh}
+  .flipcard .flipback{overflow-y:auto!important; touch-action:pan-y}
   .flipcard .flipfront,.flipcard .flipback{position:relative!important; padding:12px 13px; justify-content:flex-start}
   /* Only one face on screen at a time. On phones the faces are stacked in
      normal flow (position:relative), so the base `.flipface{display:flex}`
@@ -450,12 +454,18 @@ ol.lb li.fresh{animation:freshrow 1.2s ease}
   .flipcard.flipped .flipback{display:flex!important}
   .ftext{font-size:clamp(15px,4.4vw,19px); flex:0 0 auto; padding:2px 0}
   .fhint{display:none}
-  .grades{grid-template-columns:repeat(4,1fr); gap:5px; margin-top:2px}
-  .gradebtn{padding:7px 3px 6px}
-  .gradebtn span{font-size:7px; letter-spacing:.06em}
-  .gradebtn i{font-size:7px}
+  /* four across keeps the whole card + grades visible without scrolling,
+     while still giving each grade a 64px-tall tap target */
+  .grades{grid-template-columns:repeat(4,1fr); gap:6px; margin-top:4px}
+  .gradebtn{padding:11px 4px 10px; min-height:64px; gap:3px; border-radius:11px}
+  .gradebtn b{font-size:16px}
+  .gradebtn span{font-size:9.5px; letter-spacing:.05em}
+  .gradebtn i{font-size:9px}
   .studyfoot{gap:6px}
   .knowbtn{padding:9px 8px; font-size:9px}
+  /* trim the header chrome so card + grades fit one screen */
+  .studywrap h2.notes-title, .studywrap .notes-title{font-size:17px}
+  .studyhead p, .study-sub{font-size:10.5px; line-height:1.3}
   .studykeys{display:none}
 }
 /* ---------- pre-run focus picker ---------- */
@@ -547,9 +557,13 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
 .studykeys{margin:0; text-align:center; font:500 9px/1.5 var(--mono); letter-spacing:.08em; color:#41547a}
 .overstudy{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px}
 
+@media (max-width:768px){
+  .cardstage{grid-template-columns:1fr; gap:8px}
+  .flipnav{display:none!important}
+}
 @media (max-width:520px){
   .cardstage{grid-template-columns:1fr; gap:8px}
-  .flipnav{display:none}
+  .flipnav{display:none!important}
   .flipcard{height:clamp(210px, 40vh, 300px)}
   .flipface{padding:15px 15px}
   .ftext{font-size:16px}
@@ -672,6 +686,51 @@ body.picking #brandHead{transform:scale(.82); transform-origin:top center; trans
   #toast{top:calc(max(6px, env(safe-area-inset-top)) + 50px); font-size:10.5px}
   .tbtn{width:52px;height:52px}
 }
+/* ---------- phone home: trim the crowding ----------
+   On a small screen the menu was a wall of chrome: three hint tiles, three
+   badge pills, a two-line tagline and the finish-line note all stacked above
+   the DEPLOY button. Keep the identity and the actions, drop the rest. */
+@media (max-width:600px){
+  .quickgrid{display:none}
+  .brand .pills{display:none}
+  .endless-note{display:none}
+  .tagline{font-size:12px; line-height:1.35; margin-top:5px}
+  .tagline br{display:none}
+  .shell{gap:10px}
+  .cta{gap:8px}
+  .cta-row{gap:7px}
+  .studybtn, .musicbtn, .installbtn{min-height:44px}
+  .lbtable{padding:10px 11px}
+  .lbtable h3{margin-bottom:5px}
+  .menu-foot{font-size:8px}
+  .brand .kicker{font-size:8px; letter-spacing:.18em}
+}
+@media (max-width:380px){
+  .title{font-size:clamp(30px,11vw,44px)}
+  .btn{font-size:11px; padding:11px 13px}
+  .cta-row #btnHow, .cta-row #btnNotes{font-size:10px}
+  /* tightest phones: shrink the sprint chrome before the card */
+  .studywrap{gap:5px; padding:9px 9px 8px}
+  .studywrap .flipcard, .studywrap .flipcard .flipface{max-height:30vh}
+  .sprintbar{padding:6px 7px}
+  .sstat b{font-size:12px}
+  .sstat span{font-size:6px}
+  .sprintbtns .smbtn{padding:5px 6px; font-size:7.5px}
+  .streakline{display:none}
+  /* keep every chip on one row — wrapping cost a whole line of height */
+  .sfilters{flex-wrap:nowrap; gap:4px}
+  .chip{padding:6px 6px; font-size:7px; letter-spacing:.04em; flex:0 1 auto}
+  #studyUnits{overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none}
+  #studyUnits::-webkit-scrollbar{display:none}
+  #studyUnits .tab{font-size:7px; padding:5px 6px; white-space:nowrap}
+  .studybar{gap:5px; flex-wrap:nowrap}
+  .studybar .smbtn{padding:6px 7px; font-size:7.5px}
+  .sprog{min-width:60px}
+  .gradebtn{padding:10px 3px 9px; min-height:58px}
+  .gradebtn b{font-size:15px}
+  .gradebtn span{font-size:8.5px}
+}
+
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.001ms !important; transition-duration:.06s !important}
 }
